@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.21.0 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.22.0 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
 
 ## Démarrage
 
@@ -35,6 +35,10 @@ Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la
 | 08 | DAC : génération analogique |
 
 La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel propose les diagnostics HELLO/CAPS, D1, B1 tamponné et la recette TP02 dédiée sous conditions de protection. Les sorties de laboratoire sont verrouillées ; toute liaison DUT exige une interface protégée et vérifiée.
+
+## Firmware diagnostic universel (HIL seule)
+
+[Image 0.22.0](firmware/HIL_L476RG/images/hil_universal_diag_v0.22.0.hex) · [Recette séquentielle](docs/essai_universal_hil.md) · [Contrôle qualité](reports/controle_qualite_0.22.md). Une image pour la plupart des recettes existantes ; mode actif général et liaison DUT non qualifiés.
 
 ## Premier essai matériel (HIL seule)
 

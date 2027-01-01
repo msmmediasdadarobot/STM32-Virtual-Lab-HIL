@@ -70,3 +70,6 @@ HELLO diagnostic=buffer_identify renvoie CAPS diagnostic_buffer=D1_B1_1KHZ. HELL
 
 ### Diagnostic analogique DC (0.21.0)
 CAPS annonce `diagnostic_dc: true`. SET exact `{"diagnostic":"scope_adc_dc","isolated":true}` : acquisition passive, DAC désactivé, mêmes STATUS/SAMPLES et pagination que scope_loopback. SET exact `{"diagnostic":"scope_dac_dc","isolated":true}` : DAC code 2048, ACK avec `duration_ms:8000`, retour automatique au repos par le temporisateur de sécurité et STOP prioritaire. CAPS pendant l'impulsion indique `physical_outputs:true`, puis false après désactivation. ARM/START et SET génériques restent interdits. Aucun verdict de tension physique sans mesure externe.
+
+### Identité diagnostic universelle (0.22.0)
+CAPS stable `firmware: "0.22.0-universal-diag"` avec les champs des recettes B1/D1, LD2, PWM, capture PWM, tampon, scope/DC et TP02. Les anciens formats de commandes et réponses sont conservés. Le bit `physical_outputs` indique une impulsion asynchrone active ; les captures synchrones libèrent leurs sorties avant réponse. Un SET durant le tampon renvoie `BUSY_BUFFER` sans interrompre la capture ; `buffer_start` durant une impulsion ou un défaut renvoie `BAD_STATE`. STOP désactive sorties et capture tamponnée active. Les fonctions ADC VREFINT, DAC interne et G1 local ne sont pas annoncées.

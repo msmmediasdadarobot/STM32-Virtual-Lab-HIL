@@ -4,6 +4,7 @@ from stm32_hil.diagnostics import run
 import pytest
 
 class MockLed:
+    firmware="0.5.0-led-pulse"
     writes=[]
     timeout_release=True
     def __init__(self,*a,**kw):self.rx=b"";self.seq=0;self.active=False
@@ -17,7 +18,7 @@ class MockLed:
         f=Frame.decode(raw[:-1]);self.writes.append(f.kind);self.seq+=1
         if f.kind==Kind.HELLO:
             if self.timeout_release:self.active=False
-            o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":"0.5.0-led-pulse",
+            o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":self.firmware,
                "diagnostic_led":"PA5","qualified":False,"physical_outputs":self.active,"lab_outputs_enabled":False}
             k=Kind.CAPS
         else:
@@ -86,3 +87,10 @@ def test_led_no_hello_never_activates(monkeypatch):
     r=led_test("mock",serial_factory=Silent,timeout=.005)
     assert r["hello_attempts"]==3 and r["completed"]==0 and r["error"]
     assert MockLed.writes==[Kind.HELLO]*3
+
+
+def test_universal_identity(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    U=type("Universal",(MockLed,),{"firmware":"0.22.0-universal-diag"})
+    r=led_test("mock",serial_factory=U)
+    assert r["completed"]==3 and r["stop_ack"] and r["error"] is None

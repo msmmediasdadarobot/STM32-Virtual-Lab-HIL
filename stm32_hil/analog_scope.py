@@ -93,12 +93,12 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=3.0,mode="loopback
             time.sleep(.2);link.reset_input_buffer()
             caps=exchange(Kind.HELLO,{},Kind.CAPS).object()
             if (caps.get("device")!="STM32-Virtual-Lab-HIL" or caps.get("protocol")!=1
-                or caps.get("firmware") not in ("0.20.0-analog-scope","0.21.0-analog-dc") or caps.get("diagnostic_scope")!="PA4_DAC1_PA0_ADC1_1KHZ"
+                or caps.get("firmware") not in ("0.20.0-analog-scope","0.21.0-analog-dc","0.22.0-universal-diag") or caps.get("diagnostic_scope")!="PA4_DAC1_PA0_ADC1_1KHZ"
                 or caps.get("qualified") is not False or caps.get("physical_outputs") is not False
                 or caps.get("lab_outputs_enabled") is not False or caps.get("channels")!=[]):
                 raise ProtocolError("Firmware analogique verrouillé requis ; aucune activation envoyée")
-            if mode!="loopback" and (caps.get("firmware")!="0.21.0-analog-dc" or caps.get("diagnostic_dc") is not True):
-                raise ProtocolError("Firmware 0.21.0-analog-dc requis")
+            if mode!="loopback" and (caps.get("firmware") not in ("0.21.0-analog-dc","0.22.0-universal-diag") or caps.get("diagnostic_dc") is not True):
+                raise ProtocolError("Firmware 0.21.0 ou 0.22.0 requis")
             r["hil"]=caps
             try:
                 if mode=="dac":

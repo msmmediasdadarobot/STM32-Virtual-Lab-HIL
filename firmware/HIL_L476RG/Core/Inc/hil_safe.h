@@ -25,6 +25,8 @@ typedef struct {
  hil_buffer_fn buffer;
  hil_buffer_fn scope;
  bool scope_dc;
+ bool universal;
+ hil_gpio_read_fn buffer_busy;
  hil_gpio_read_fn g1_pulse;
  hil_gpio_read_fn g1_idle;
  bool tp02;
@@ -51,6 +53,7 @@ void hil_set_d1_reader(hil_safe_t *,hil_d1_fn);
 void hil_set_scope_driver(hil_safe_t *,hil_buffer_fn);
 void hil_set_scope_dc_driver(hil_safe_t *,hil_buffer_fn);
 void hil_set_buffer_driver(hil_safe_t *,hil_buffer_fn);
+bool hil_set_universal(hil_safe_t *,hil_gpio_read_fn);
 void hil_set_g1_driver(hil_safe_t *,hil_gpio_read_fn,hil_gpio_read_fn);
 void hil_set_tp02_driver(hil_safe_t *,hil_gpio_read_fn,hil_gpio_read_fn);
 void hil_fault(hil_safe_t *s);

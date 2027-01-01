@@ -5,6 +5,7 @@ from PySide6 import QtWidgets
 import pytest
 
 class MockTP:
+    firmware="0.14.0-tp02-pulse"
     writes=[]; wrong=False
     def __init__(self,*a,**kw):self.rx=b"";self.seq=0;self.active=False;self.hello_count=0
     def __enter__(self):return self
@@ -18,7 +19,7 @@ class MockTP:
         if f.kind==Kind.HELLO:
             self.hello_count+=1
             if self.hello_count==3:self.active=False
-            o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":"0.14.0-tp02-pulse",
+            o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":self.firmware,
                "diagnostic_tp02":"PC6_PC7","diagnostic_d1":"PC7","qualified":False,"channels":[],
                "physical_outputs":self.active,"lab_outputs_enabled":False,"g1_idle":not self.active,
                "d1_raw":int(self.active and not self.wrong)};k=Kind.CAPS
@@ -58,3 +59,8 @@ def test_gui_guard():
     w.sample({"stage":"after","d1":0});assert "OFF" in w.led.text()
     w.failed("test");w.controls();assert not w.pulse.isEnabled()
     w.close()
+
+def test_universal_tp02(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    r=led_test("mock",count=1,tp02=True,protected_verified=True,serial_factory=type("Universal",(MockTP,),{"firmware":"0.22.0-universal-diag"}))
+    assert r["tp02_observation"]=="CONFORME_AUX_3_LECTURES" and r["stop_ack"]

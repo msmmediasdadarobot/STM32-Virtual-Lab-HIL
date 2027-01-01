@@ -41,10 +41,10 @@ def measure(port,*,isolated=False,serial_factory=None,timeout=2.0):
             time.sleep(.2);link.reset_input_buffer()
             caps=exchange(Kind.HELLO,{},Kind.CAPS)
             if (caps.get("device")!="STM32-Virtual-Lab-HIL" or caps.get("protocol")!=1
-                or caps.get("firmware")!="0.18.0-pwm-capture" or caps.get("diagnostic_pwm_capture")!="PA5_TIM2_PA8_TIM1"
+                or caps.get("firmware") not in ("0.18.0-pwm-capture","0.22.0-universal-diag") or caps.get("diagnostic_pwm_capture")!="PA5_TIM2_PA8_TIM1"
                 or caps.get("qualified") is not False or caps.get("physical_outputs") is not False
                 or caps.get("lab_outputs_enabled") is not False or caps.get("channels")!=[]):
-                raise ProtocolError("Firmware 0.18.0 verrouillé requis ; aucune activation envoyée")
+                raise ProtocolError("Firmware 0.18.0 ou 0.22.0 verrouillé requis ; aucune activation envoyée")
             report["hil"]=caps
             try:
                 for duty in DUTIES:

@@ -23,7 +23,7 @@ def validate_report(obj,reference="tp01"):
     d=obj.get("d1"); h=obj.get("hil")
     if not isinstance(d,dict) or d.get("mode")!="dut_observation" or d.get("pin")!="PC7":
         raise ValueError("Capture DUT D1 requise, hors pré-recette B1")
-    if not isinstance(h,dict) or (h.get("device"),h.get("protocol"),h.get("firmware"),h.get("diagnostic_d1"))!=("STM32-Virtual-Lab-HIL",1,"0.9.0-d1-input","PC7") or h.get("physical_outputs") is not False or h.get("qualified") is not False or h.get("lab_outputs_enabled") is not False:
+    if not isinstance(h,dict) or (h.get("device"),h.get("protocol"),h.get("diagnostic_d1"))!=("STM32-Virtual-Lab-HIL",1,"PC7") or h.get("firmware") not in ("0.9.0-d1-input","0.22.0-universal-diag") or h.get("physical_outputs") is not False or h.get("qualified") is not False or h.get("lab_outputs_enabled") is not False:
         raise ValueError("Identité déclarée et état du firmware D1 non conformes")
     t=d.get("time_us"); v=d.get("samples")
     if not isinstance(t,list) or not isinstance(v,list) or not 2<=len(t)<=1000 or len(t)!=len(v) or any(type(x) is not int or x<0 or x>2**63-1 for x in t) or any(type(x) is not int or x not in (0,1) for x in v):

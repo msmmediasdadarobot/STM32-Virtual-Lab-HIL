@@ -77,7 +77,7 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=
         time.sleep(.2);link.reset_input_buffer()
         caps=exchange("buffer_identify",Kind.CAPS).object()
         if (caps.get("device")!="STM32-Virtual-Lab-HIL" or caps.get("protocol")!=1
-            or caps.get("firmware")!="0.16.0-buffered" or caps.get("diagnostic_buffer")!="D1_B1_1KHZ"
+            or caps.get("firmware") not in ("0.16.0-buffered","0.22.0-universal-diag") or caps.get("diagnostic_buffer")!="D1_B1_1KHZ"
             or caps.get("qualified") is not False or caps.get("physical_outputs") is not False
             or caps.get("lab_outputs_enabled") is not False or caps.get("channels")!=[]):
             raise ProtocolError("Firmware tamponné verrouillé requis")

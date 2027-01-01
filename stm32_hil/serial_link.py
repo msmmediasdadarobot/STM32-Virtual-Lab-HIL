@@ -86,7 +86,7 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                     levels.append(raw)
                 if d1:
                     raw=caps.pop("d1_raw",None);ref=caps.pop("b1_raw",None)
-                    if (caps.get("firmware")!="0.9.0-d1-input" or caps.get("diagnostic_d1")!="PC7"
+                    if (caps.get("firmware") not in ("0.9.0-d1-input","0.22.0-universal-diag") or caps.get("diagnostic_d1")!="PC7"
                         or caps.get("diagnostic_gpio")!="PC13" or caps.get("lab_outputs_enabled") is not False
                         or type(raw) is not int or raw not in (0,1) or type(ref) is not int or ref not in (0,1)):
                         raise ProtocolError("D1 : firmware ou échantillon invalide")
@@ -190,7 +190,7 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=F
     def verify_caps(c,active=False):
         if tp02:
             if (c.get("device")!="STM32-Virtual-Lab-HIL" or c.get("protocol")!=1
-                or c.get("firmware")!="0.14.0-tp02-pulse" or c.get("diagnostic_tp02")!="PC6_PC7"
+                or c.get("firmware") not in ("0.14.0-tp02-pulse","0.22.0-universal-diag") or c.get("diagnostic_tp02")!="PC6_PC7"
                 or c.get("diagnostic_d1")!="PC7" or c.get("qualified") is not False
                 or c.get("lab_outputs_enabled") is not False or c.get("channels")!=[]
                 or c.get("physical_outputs") is not active or c.get("g1_idle") is not (not active)
@@ -198,7 +198,7 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=F
                 raise ProtocolError("CAPS TP02 ou état de sortie non conforme")
             return
         if (c.get("device")!="STM32-Virtual-Lab-HIL" or c.get("protocol")!=1
-            or c.get("firmware")!=("0.13.0-g1-loopback" if g1 else ("0.8.0-dac" if dac else ("0.6.0-pwm" if pwm else "0.5.0-led-pulse")))
+            or c.get("firmware") not in (("0.13.0-g1-loopback",) if g1 else ("0.8.0-dac",) if dac else ("0.6.0-pwm","0.22.0-universal-diag") if pwm else ("0.5.0-led-pulse","0.22.0-universal-diag"))
             or c.get("diagnostic_g1" if g1 else ("diagnostic_dac" if dac else ("diagnostic_pwm" if pwm else "diagnostic_led")))!=("PC6_PC7" if g1 else ("DAC1_CH1_ADC2_IN17" if dac else ("TIM2_CH1_PA5" if pwm else "PA5")))
             or c.get("qualified") is not False or c.get("lab_outputs_enabled") is not False
             or c.get("physical_outputs") is not False or (g1 and c.get("g1_idle") is not True)):

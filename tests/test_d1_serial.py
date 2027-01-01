@@ -3,6 +3,7 @@ from stm32_hil.serial_link import probe_many
 from stm32_hil.diagnostics import run
 import pytest
 class Link:
+    firmware="0.9.0-d1-input"
     mismatch=False
     invalid=False
     def __init__(self,*a,**kw):self.rx=b"";self.seq=0
@@ -17,7 +18,7 @@ class Link:
         assert f.kind==Kind.HELLO and f.object()=={"diagnostic":"d1_input"}
         b=(self.seq-1)//3%2
         d=2 if self.invalid else (1-b if self.mismatch else b)
-        o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":"0.9.0-d1-input","qualified":False,
+        o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":self.firmware,"qualified":False,
             "physical_outputs":False,"lab_outputs_enabled":False,"diagnostic_gpio":"PC13","diagnostic_d1":"PC7",
             "d1_raw":d,"b1_raw":b}
         self.rx=Frame.json(Kind.CAPS,self.seq,o,flags=2,time_us=self.seq*80000).encode();return len(raw)
@@ -51,3 +52,10 @@ def test_dut_observation_ignores_button_and_never_passes():
     assert r["d1"]["verdict"]=="OBSERVATION" and r["d1"]["agreement_pct"] is None
     assert r["d1"]["reference_samples"]==[] and all(v[2] is None for v in samples)
     assert r["d1"]["stable_transitions"]==3
+
+
+def test_universal_identity(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    U=type("Universal",(Link,),{"firmware":"0.22.0-universal-diag"})
+    r=probe_many("mock",12,d1=True,serial_factory=U,interval=0)
+    assert r["completed"]==12 and r["d1"]["verdict"]=="PASS"

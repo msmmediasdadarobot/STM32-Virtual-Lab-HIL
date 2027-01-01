@@ -4,6 +4,7 @@ from stm32_hil.diagnostics import run
 import pytest
 
 class MockPWM:
+    firmware="0.6.0-pwm"
     duties=[]
     timeout_release=True
     registers_ok=True
@@ -18,7 +19,7 @@ class MockPWM:
         f=Frame.decode(raw[:-1]);self.seq+=1
         if f.kind==Kind.HELLO:
             if self.timeout_release:self.active=False
-            o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":"0.6.0-pwm",
+            o={"device":"STM32-Virtual-Lab-HIL","protocol":1,"firmware":self.firmware,
                "diagnostic_pwm":"TIM2_CH1_PA5","qualified":False,"physical_outputs":self.active,"lab_outputs_enabled":False}
             k=Kind.CAPS
         else:
@@ -50,3 +51,10 @@ def test_pwm_failure(monkeypatch,fault):
 
 def test_pwm_cli_confirmation():
     with pytest.raises(SystemExit):run(["--pwm-test","--port","mock"])
+
+
+def test_universal_identity(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    U=type("Universal",(MockPWM,),{"firmware":"0.22.0-universal-diag"})
+    r=led_test("mock",pwm=True,serial_factory=U)
+    assert r["completed"]==3 and r["stop_ack"] and r["error"] is None

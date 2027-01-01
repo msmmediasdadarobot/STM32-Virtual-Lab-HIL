@@ -47,7 +47,7 @@ class BufferedMonitor(QtWidgets.QDialog):
         title = QtWidgets.QLabel("Analyseur logique — B1 · acquisition tamponnée")
         title.setStyleSheet("font-size:20px;font-weight:bold")
         outer.addWidget(title)
-        warning = QtWidgets.QLabel("HIL seule, DUT et toutes les liaisons externes retirées. Firmware 0.16.0-buffered requis.\n12 000 échantillons · 1 kHz nominal · aucun signal généré. PC7 flottant : non exploité.")
+        warning = QtWidgets.QLabel("HIL seule, DUT et toutes les liaisons externes retirées. Firmware 0.16.0 ou 0.22.0 requis.\n12 000 échantillons · 1 kHz nominal · aucun signal généré. PC7 : non exploité.")
         warning.setWordWrap(True)
         outer.addWidget(warning)
         self.confirm = QtWidgets.QCheckBox("Je confirme : HIL seule, aucun câble de signal connecté.")

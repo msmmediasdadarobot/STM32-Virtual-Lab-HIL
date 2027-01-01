@@ -1,4 +1,4 @@
-# État de développement — 0.21.0
+# État de développement — 0.22.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -32,6 +32,7 @@
 | L1 — oscilloscope analogique | v0.20.0 : buffer ADC 1000 points et GUI locale, acquisition ADC réelle 1000/1000, timing et STOP conformes ; signal local initial FAIL (50 Hz, saturation), recette réussie en 0.21.0 |
 | L1 — métriques analogiques | v0.20.1 PC : Vpp brut corrigé, médianes séparées, suspicion d’interférence secteur ; firmware inchangé |
 | L1 — diagnostic DC analogique | v0.21.0 : ADC externe GND/3,3 V et DAC statique 1,65 V validés physiquement ; boucle analogique PASS, 1000/1000 points, 10 Hz nominal, STOP confirmé |
+| L1 — consolidation diagnostic universel | v0.22.0 : GPIO, LED, PWM, tampon, analogique/DC et TP02 protégé ; image compilée, recette physique séquentielle en attente |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

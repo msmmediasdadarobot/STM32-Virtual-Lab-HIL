@@ -73,7 +73,24 @@ static uint64_t elapsed_ms;
 #define BUF_TIM2_PSC REG32(BUF_TIM2_BASE+0x28)
 #define BUF_TIM2_ARR REG32(BUF_TIM2_BASE+0x2c)
 static hil_buffer_t capture_buffer;
-static bool buffer_command(uint8_t cmd,hil_frame_t *out){return hil_buffer_command(&capture_buffer,cmd,out);}
+#ifdef HIL_UNIVERSAL_DIAGNOSTIC
+static bool buffer_busy(void){return capture_buffer.state==BUFFER_CAPTURING;}
+static void buffer_timer_start(void){
+ RCC_APB1ENR1|=1u;(void)RCC_APB1ENR1;
+ RCC_APB1RSTR1|=1u;RCC_APB1RSTR1&=~1u;
+ BUF_TIM2_CR1=0;BUF_TIM2_PSC=15;BUF_TIM2_ARR=0xffffffffu;
+ BUF_TIM2_EGR=1;BUF_TIM2_CNT=0;BUF_TIM2_CR1=1;
+}
+#endif
+static bool buffer_command(uint8_t cmd,hil_frame_t *out){
+#ifdef HIL_UNIVERSAL_DIAGNOSTIC
+ if(cmd==0){
+  if(buffer_busy())return false;
+  buffer_timer_start();
+ }
+#endif
+ return hil_buffer_command(&capture_buffer,cmd,out);
+}
 #endif
 void SysTick_Handler(void){
  ticks++;
@@ -81,6 +98,9 @@ void SysTick_Handler(void){
  if(capture_buffer.state==BUFFER_CAPTURING){
   uint32_t stamp=BUF_TIM2_CNT;uint8_t bits=read_d1();
   hil_buffer_sample(&capture_buffer,stamp,bits);
+#ifdef HIL_UNIVERSAL_DIAGNOSTIC
+  if(capture_buffer.state==BUFFER_READY)BUF_TIM2_CR1=0;
+#endif
  }
 #endif
 }
@@ -158,6 +178,10 @@ static bool g1_pulse(void){
 #endif
 static void isolate(void *unused){
  (void)unused;
+#ifdef HIL_UNIVERSAL_DIAGNOSTIC
+ /* Stop only an active acquisition; do not discard completed pages. */
+ if(buffer_busy()){capture_buffer.state=BUFFER_IDLE;BUF_TIM2_CR1=0;}
+#endif
 #ifdef HIL_SCOPE_DIAGNOSTIC
  if(RCC_APB1ENR1&(1u<<29))REG32(0x40007400u)=0;
 #endif
@@ -449,6 +473,9 @@ static bool initialize(void){
 #ifdef HIL_PWM_DIAGNOSTIC
 #ifdef HIL_PWM_CAPTURE_DIAGNOSTIC
  hil_set_pwm_capture_driver(&core,pwm_capture);
+#ifdef HIL_UNIVERSAL_DIAGNOSTIC
+ hil_set_pwm_driver(&core,pwm_start);
+#endif
 #else
  hil_set_pwm_driver(&core,pwm_start);
 #endif
@@ -465,11 +492,16 @@ static bool initialize(void){
  USART_CR1=(1u<<3)|(1u<<2)|1u;
  if(!wait_mask(&USART_ISR,(3u<<21),(3u<<21)))return false;
 #ifdef HIL_BUFFER_DIAGNOSTIC
+#ifndef HIL_UNIVERSAL_DIAGNOSTIC
  RCC_APB1ENR1|=1u;(void)RCC_APB1ENR1;
  RCC_APB1RSTR1|=1u;RCC_APB1RSTR1&=~1u;
  BUF_TIM2_CR1=0;BUF_TIM2_PSC=15;BUF_TIM2_ARR=0xffffffffu;
  BUF_TIM2_EGR=1;BUF_TIM2_CNT=0;BUF_TIM2_CR1=1;
+#endif
  hil_set_buffer_driver(&core,buffer_command);
+#ifdef HIL_UNIVERSAL_DIAGNOSTIC
+ if(!hil_set_universal(&core,buffer_busy))return false;
+#endif
 #endif
  SYST_RVR=16000u-1u;SYST_CVR=0;SYST_CSR=7u;
  __asm volatile("cpsie i" ::: "memory");

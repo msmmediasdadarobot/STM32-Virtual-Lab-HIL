@@ -7,6 +7,14 @@ static void disable(void *p){(*(unsigned*)p)++;}
 static bool led_ok(void){return true;}
 static bool led_bad(void){return false;}
 static unsigned scope_starts,dc_starts;
+static bool buffer_running;
+static unsigned buffer_starts;
+static bool busy(void){return buffer_running;}
+static void universal_disable(void *p){disable(p);buffer_running=false;}
+static bool buffer_fake(uint8_t cmd,hil_frame_t *f){
+ if(cmd==0){if(buffer_running)return false;buffer_running=true;buffer_starts++;}
+ f->type=HIL_STATUS;return true;
+}
 static bool scope_dc_ok(uint8_t cmd,hil_frame_t *f){if(cmd==2||cmd==3){dc_starts++;f->type=HIL_STATUS;return true;}return false;}
 static bool scope_ok(uint8_t cmd,hil_frame_t *f){if(cmd==0){scope_starts++;f->type=HIL_STATUS;return true;}if(cmd==1){f->type=HIL_SAMPLES;return true;}return false;}
 static unsigned captures;
@@ -124,5 +132,38 @@ int main(void){
  hil_tick(&s,8000100u);assert(!s.led_active);
  assert(hil_dispatch(&s,&f,9000000u,&g)&&g.type==HIL_ACK&&s.led_active);
  f.type=HIL_STOP;f.len=0;assert(hil_dispatch(&s,&f,9001000u,&g)&&g.type==HIL_ACK&&!s.led_active);
+ /* Universal build arbitration: same identity whichever instrument is used. */
+ hil_init(&s,universal_disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_d1_reader(&s,d1_read);
+ hil_set_led_driver(&s,led_ok);hil_set_pwm_driver(&s,pwm_ok);hil_set_pwm_capture_driver(&s,capture_ok);
+ hil_set_scope_dc_driver(&s,scope_dc_ok);hil_set_tp02_driver(&s,led_ok,led_ok);
+ assert(!hil_set_universal(&s,busy));hil_set_buffer_driver(&s,buffer_fake);assert(hil_set_universal(&s,busy));
+ f.type=HIL_HELLO;f.len=0;assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"0.22.0-universal-diag")&&strstr((char*)g.data,"\"physical_outputs\":false")&&strstr((char*)g.data,"diagnostic_scope")&&strstr((char*)g.data,"diagnostic_buffer"));
+ const char *bs="{\"diagnostic\":\"buffer_start\"}";
+ f.len=(uint16_t)strlen(bs);memcpy(f.data,bs,f.len);
+ assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_STATUS&&buffer_running&&buffer_starts==1);
+ f.type=HIL_SET;f.len=(uint16_t)strlen(dac_dc);memcpy(f.data,dac_dc,f.len);
+ unsigned prev_dc=dc_starts;
+ assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&buffer_running&&dc_starts==prev_dc);
+ f.len=(uint16_t)strlen(pc);memcpy(f.data,pc,f.len);
+ unsigned prev_pwm=captures;
+ assert(hil_dispatch(&s,&f,3,&g)&&g.type==HIL_NACK&&buffer_running&&captures==prev_pwm);
+ f.type=HIL_STOP;f.len=0;assert(hil_dispatch(&s,&f,4,&g)&&g.type==HIL_ACK&&!buffer_running);
+ f.type=HIL_SET;f.len=(uint16_t)strlen(dac_dc);memcpy(f.data,dac_dc,f.len);
+ assert(hil_dispatch(&s,&f,5,&g)&&g.type==HIL_ACK&&s.led_active);
+ f.type=HIL_HELLO;f.len=(uint16_t)strlen(bs);memcpy(f.data,bs,f.len);
+ assert(hil_dispatch(&s,&f,6,&g)&&g.type==HIL_NACK&&!buffer_running&&buffer_starts==1&&s.led_active);
+ f.len=0;assert(hil_dispatch(&s,&f,7,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"physical_outputs\":true"));
+ f.type=HIL_STOP;assert(hil_dispatch(&s,&f,8,&g)&&g.type==HIL_ACK&&!s.led_active);
+ f.type=HIL_SET;f.len=(uint16_t)strlen(pc);memcpy(f.data,pc,f.len);
+ assert(hil_dispatch(&s,&f,9,&g)&&g.type==HIL_ACK&&captures==prev_pwm+1&&!s.led_active);
+ f.type=HIL_HELLO;f.len=(uint16_t)strlen(bs);memcpy(f.data,bs,f.len);
+ assert(hil_dispatch(&s,&f,10,&g)&&g.type==HIL_STATUS&&buffer_running&&buffer_starts==2);
+ f.type=HIL_STOP;f.len=0;assert(hil_dispatch(&s,&f,11,&g)&&g.type==HIL_ACK&&!buffer_running);
+ hil_fault(&s);
+ f.type=HIL_HELLO;f.len=(uint16_t)strlen(bs);memcpy(f.data,bs,f.len);
+ assert(hil_dispatch(&s,&f,12,&g)&&g.type==HIL_NACK&&!buffer_running);
+ f.type=HIL_ARM;f.len=0;assert(hil_dispatch(&s,&f,13,&g)&&g.type==HIL_NACK);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }

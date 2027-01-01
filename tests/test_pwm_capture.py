@@ -3,6 +3,7 @@ from stm32_hil.pwm_capture import measure
 from stm32_hil.protocol import Frame, Kind
 
 class Link:
+    firmware="0.18.0-pwm-capture"
     bad_caps=False
     bad_capture=False
     bad_ack=False
@@ -19,7 +20,7 @@ class Link:
         f=Frame.decode(raw[:-1]);self.commands.append(f.kind);self.seq+=1
         if f.kind==Kind.HELLO:
             k=Kind.CAPS;o=dict(device="STM32-Virtual-Lab-HIL",protocol=1,
-                firmware="0.17.0" if self.bad_caps else "0.18.0-pwm-capture",
+                firmware="0.17.0" if self.bad_caps else self.firmware,
                 diagnostic_pwm_capture="PA5_TIM2_PA8_TIM1",qualified=False,
                 physical_outputs=False,lab_outputs_enabled=False,channels=[])
         elif f.kind==Kind.SET:
@@ -54,3 +55,7 @@ def test_fail(attr):
     assert r["verdict"]!="PASS"
     if attr=="bad_caps":assert Link.commands==[Kind.HELLO]
     else:assert Link.commands[-1]==Kind.STOP and r["stop_ack"]
+
+def test_universal_pwm():
+    r=measure("mock",isolated=True,serial_factory=type("Universal",(Link,),{"firmware":"0.22.0-universal-diag"}))
+    assert r["verdict"]=="PASS" and r["stop_ack"]

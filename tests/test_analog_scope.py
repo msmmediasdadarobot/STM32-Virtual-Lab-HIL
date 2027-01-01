@@ -78,12 +78,13 @@ def test_inverted_phases_nonnegative_vpp():
     assert r["verdict"]=="FAIL" and not r["mains_like_interference"]
 
 class DCLink(Link):
+    firmware="0.21.0-analog-dc"
     mode="ground"
     def write(self,raw):
         f=Frame.decode(raw[:-1]);self.seq+=1;self.commands.append(f.kind)
         if f.kind==Kind.HELLO and not f.object():
             r=Frame.json(Kind.CAPS,self.seq,dict(device="STM32-Virtual-Lab-HIL",protocol=1,
-                firmware="0.21.0-analog-dc",diagnostic_scope="PA4_DAC1_PA0_ADC1_1KHZ",
+                firmware=self.firmware,diagnostic_scope="PA4_DAC1_PA0_ADC1_1KHZ",
                 diagnostic_dc=True,qualified=False,physical_outputs=False,lab_outputs_enabled=False,channels=[]),flags=2)
         elif f.kind==Kind.SET:
             assert f.object()==dict(diagnostic="scope_dac_dc" if self.mode=="dac" else "scope_adc_dc",isolated=True)
@@ -116,3 +117,7 @@ def test_dc_dac_not_physical_pass():
 def test_dc_refuses_old_firmware():
     r=capture("mock",isolated=True,mode="dac",serial_factory=Link)
     assert r["error"] and Link.commands==[Kind.HELLO]
+
+def test_universal_analog_dc():
+    r=capture("mock",isolated=True,mode="ground",serial_factory=type("Universal",(DCLink,),{"firmware":"0.22.0-universal-diag"}))
+    assert r["verdict"]=="PASS" and r["stop_ack"]
