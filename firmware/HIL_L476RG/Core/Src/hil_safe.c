@@ -14,6 +14,7 @@ void hil_init(hil_safe_t *s,hil_disable_fn fn,void *context){
  memset(s,0,sizeof(*s));s->state=HIL_BOOT;s->disable=fn;s->context=context;
  isolate(s);s->state=HIL_SAFE;
 }
+void hil_set_gpio_reader(hil_safe_t *s,hil_gpio_read_fn fn){s->gpio_read=fn;}
 void hil_fault(hil_safe_t *s){isolate(s);s->state=HIL_FAULT;s->have_session=false;}
 void hil_tick(hil_safe_t *s,uint64_t now){
  if(s->have_session && (now<s->last_seen_us||now-s->last_seen_us>=1000000u))hil_fault(s);
@@ -25,6 +26,19 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
   /* CAPS frame contains only capabilities actually implemented. */
   s->last_seen_us=now;
   const char *caps="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.3.0-diagnostic\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false}";
+  if(s->gpio_read){
+   const char *query="{\"diagnostic\":\"gpio_input\"}";
+   const char *base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.4.0-gpio-input\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\"";
+   size_t n=strlen(base);memcpy(out->data,base,n);
+   bool requested=in->len==strlen(query);
+   for(size_t i=0;requested&&i<in->len;i++)if(in->data[i]!=(uint8_t)query[i])requested=false;
+   if(requested){
+    const char *field=",\"gpio_raw\":";
+    size_t k=strlen(field);memcpy(out->data+n,field,k);n+=k;
+    out->data[n++]=s->gpio_read()?'1':'0';
+   }
+   out->data[n++]='}';out->type=HIL_CAPS;out->len=(uint16_t)n;return true;
+  }
   out->type=HIL_CAPS;out->len=(uint16_t)strlen(caps);memcpy(out->data,caps,out->len);return true;
  }
  if(in->type==HIL_HEARTBEAT){s->last_seen_us=now;return false;}

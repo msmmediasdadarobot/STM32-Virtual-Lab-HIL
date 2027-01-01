@@ -5,9 +5,14 @@ cd "$(dirname "$0")/../firmware/HIL_L476RG"
 ZIG="${ZIG:-zig}"
 out="${1:-build/diagnostic}"
 mkdir -p "$out"
+case "${HIL_GPIO_INPUT:-0}" in
+ 0) variant= ;;
+ 1) variant=-DHIL_GPIO_INPUT_DIAGNOSTIC ;;
+ *) echo "HIL_GPIO_INPUT must be 0 or 1" >&2; exit 1 ;;
+esac
 "$ZIG" cc -target thumb-freestanding-eabi -mcpu=cortex_m4 -mfloat-abi=soft -Os \
  -ffreestanding -fno-builtin -fno-stack-protector -fdata-sections -ffunction-sections \
- -Wall -Wextra -Werror -I Diagnostic/include -I Core/Inc -nostdlib \
+ -Wall -Wextra -Werror $variant -I Diagnostic/include -I Core/Inc -nostdlib \
  -Wl,--gc-sections -Wl,-e,Reset_Handler -Wl,-T,Diagnostic/stm32l476rg.ld \
  Diagnostic/startup.S Diagnostic/main.c Diagnostic/memory.c Core/Src/hil_protocol.c Core/Src/hil_safe.c \
  -o "$out/hil_diagnostic.elf"

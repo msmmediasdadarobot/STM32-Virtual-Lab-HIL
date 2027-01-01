@@ -36,3 +36,21 @@ def test_timeout():
         def write(self,raw):return len(raw)
     r=probe_many("fake",2,serial_factory=Silent,timeout=.005,interval=0)
     assert r["completed"]==0 and "manquante" in r["error"]
+
+def test_gpio_levels():
+    class Button(Link):
+        def write(self,raw):
+            f=Frame.decode(raw[:-1]);assert f.kind==Kind.HELLO and f.object()=={"diagnostic":"gpio_input"}
+            self.n+=1
+            self.rx=Frame.json(Kind.CAPS,self.n,{"device":"STM32-Virtual-Lab-HIL","protocol":1,
+                "qualified":False,"physical_outputs":False,"diagnostic_gpio":"PC13",
+                "gpio_raw":int(4<=self.n<=6)},flags=2).encode()
+            return len(raw)
+    r=probe_many("fake",9,serial_factory=Button,interval=0,gpio=True)
+    assert r["gpio"]=={"pin":"PC13","samples":[0,0,0,1,1,1,0,0,0],"transitions":2,"stable_transitions":2,"verdict":"PASS"}
+    r=probe_many("fake",2,serial_factory=Button,interval=0,gpio=True)
+    assert r["gpio"]["verdict"]=="INCONCLUSIF"
+
+def test_gpio_missing():
+    r=probe_many("fake",2,serial_factory=Link,interval=0,gpio=True)
+    assert r["completed"]==0 and "PC13" in r["error"]

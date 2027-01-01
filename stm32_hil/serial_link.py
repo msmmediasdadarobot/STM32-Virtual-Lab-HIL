@@ -24,7 +24,7 @@ def probe(port: str, timeout=2.0, serial_factory=None):
                     return obj
     raise TimeoutError("Aucune réponse CAPS compatible (liaison fermée).")
 
-def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05):
+def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False):
     """Sequential read-only HELLO/CAPS checks on one connection; no automatic retries.
     The v1 CAPS transmitter counter is independent of the HELLO request counter.
     """
@@ -39,6 +39,7 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
     report={"requested":count,"attempted":0,"completed":0,"hil":None,
             "roundtrip_ms":None,"error":None}
     times=[]; previous_seq=None
+    if gpio:report["gpio"]={"pin":"PC13","samples":[],"transitions":0,"stable_transitions":0,"verdict":"INCONCLUSIF"}
     try:
         with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
             link.reset_input_buffer()
@@ -46,7 +47,8 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
             for n in range(1,count+1):
                 report["attempted"]=n
                 start=time.monotonic()
-                payload=Frame.json(Kind.HELLO,n,{"client":"STM32 Virtual Lab HIL","version":1},flags=1).encode()
+                request={"diagnostic":"gpio_input"} if gpio else {"client":"STM32 Virtual Lab HIL","version":1}
+                payload=Frame.json(Kind.HELLO,n,request,flags=1).encode()
                 if link.write(payload)!=len(payload):
                     raise ProtocolError("Écriture série partielle")
                 answer=None
@@ -69,6 +71,13 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                     raise ProtocolError("CAPS non conforme au diagnostic verrouillé")
                 if previous_seq is not None and answer.seq!=((previous_seq+1)&0xffffffff):
                     raise ProtocolError("Séquence CAPS discontinue (doublon ou perte)")
+                if gpio:
+                    raw=caps.pop("gpio_raw",None)
+                    if caps.get("diagnostic_gpio")!="PC13" or type(raw) is not int or raw not in (0,1):
+                        raise ProtocolError("Firmware GPIO v0.4 requis ; échantillon PC13 absent ou invalide")
+                    levels=report["gpio"]["samples"]
+                    if levels and levels[-1]!=raw:report["gpio"]["transitions"]+=1
+                    levels.append(raw)
                 if report["hil"] is not None and caps!=report["hil"]:
                     raise ProtocolError("CAPS modifiée pendant la campagne")
                 previous_seq=answer.seq
@@ -78,6 +87,12 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                 if n<count:time.sleep(interval)
     except (OSError,ValueError,TimeoutError) as exc:
         report["error"]=str(exc)
+    if gpio:
+        from itertools import groupby
+        valid_runs=[level for level,group in groupby(report["gpio"]["samples"]) if sum(1 for _ in group)>=3]
+        report["gpio"]["stable_transitions"]=sum(a!=b for a,b in zip(valid_runs,valid_runs[1:]))
+        if report["completed"]==count and report["error"] is None and report["gpio"]["stable_transitions"]>=2:
+            report["gpio"]["verdict"]="PASS"
     if times:
         report["roundtrip_ms"]={k:round(v,3) for k,v in (("min",min(times)),("mean",mean(times)),("max",max(times)))}
     return report

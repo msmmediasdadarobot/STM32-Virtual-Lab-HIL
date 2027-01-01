@@ -9,7 +9,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import UC_ARM_REG_SP
 from stm32_hil.protocol import Frame,Kind,Decoder
 
-def boot(image,requests):
+def boot(image,requests,gpio_levels=None):
     b=Path(image).read_bytes()
     sp,pc=struct.unpack_from("<II",b)
     assert sp==0x20018000 and pc&1 and 0x08000000<=pc<0x08000000+len(b)
@@ -25,6 +25,8 @@ def boot(image,requests):
     def put(a,v):u.mem_write(a,struct.pack("<I",v))
     def get(a):return struct.unpack("<I",u.mem_read(a,4))[0]
     put(0x48000000,original_moder)
+    put(0x48000800,0xffffffff)
+    levels=deque(gpio_levels or [])
     chunks=deque(requests);queue=deque(chunks.popleft())
     response=bytearray();decoded=[]
     decoder=Decoder();writes=[]
@@ -35,6 +37,9 @@ def boot(image,requests):
             put(address,(get(address)&~12)|((get(address)&3)<<2))
         elif address==0x4000441c:
             put(address,(3<<21)|(1<<7)|((1<<5) if queue else 0))
+        elif address==0x48000810:
+            assert levels,"Unexpected PC13 read"
+            put(address,levels.popleft()<<13)
         elif address==0x40004424 and queue:
             put(address,queue.popleft())
     def write(uc,access,address,size,value,user):
@@ -50,12 +55,25 @@ def boot(image,requests):
     u.hook_add(UC_HOOK_MEM_WRITE,write)
     u.emu_start(pc,0,count=2_000_000)
     assert not chunks and len(decoded)==len(requests) and decoder.errors==0
-    assert set(writes)<={0x48000000,0x48000004,0x4800000c,0x48000020}
+    allowed={0x48000000,0x48000004,0x4800000c,0x48000020}
+    if gpio_levels is not None:
+        allowed|={0x48000800,0x4800080c}
+        assert get(0x48000800)==(0xffffffff&~(3<<26)) and not levels
+    assert set(writes)<=allowed
     actual=get(0x48000000)
     assert (actual & ~0xf0)==(original_moder & ~0xf0) and actual&0xf0==0xa0
     return decoded
 
 if __name__=="__main__":
+    if len(sys.argv)>2 and sys.argv[2]=="--gpio":
+        req=[Frame.json(Kind.HELLO,i,{"diagnostic":"gpio_input"},flags=1).encode() for i in range(1,4)]
+        req.extend([Frame(Kind.ARM,4).encode(),Frame(Kind.STOP,5).encode()])
+        result=boot(sys.argv[1],req,[0,1,0])
+        assert [r.object()["gpio_raw"] for r in result[:3]]==[0,1,0]
+        assert all(r.object()["physical_outputs"] is False and r.object()["firmware"]=="0.4.0-gpio-input" for r in result[:3])
+        assert [r.kind for r in result[-2:]]==[Kind.NACK,Kind.ACK]
+        print("PASS: actual Cortex-M4 image, mocked PC13 input 0/1/0; no GPIO output; ARM refused")
+        raise SystemExit(0)
     requests=[Frame.json(Kind.HELLO,1,{"version":1}).encode(),Frame(Kind.ARM,0xffffffff).encode(),Frame(Kind.STOP,3).encode()]
     results=boot(sys.argv[1],requests)
     assert [r.kind for r in results]==[Kind.CAPS,Kind.NACK,Kind.ACK]

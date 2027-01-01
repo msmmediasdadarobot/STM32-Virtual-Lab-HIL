@@ -7,6 +7,13 @@
 #define REG32(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define RCC_BASE 0x40021000u
 #define GPIOA_BASE 0x48000000u
+#ifdef HIL_GPIO_INPUT_DIAGNOSTIC
+#define GPIOC_BASE 0x48000800u
+#define GPIOC_MODER REG32(GPIOC_BASE+0x00)
+#define GPIOC_PUPDR REG32(GPIOC_BASE+0x0c)
+#define GPIOC_IDR REG32(GPIOC_BASE+0x10)
+static bool read_button(void){return (GPIOC_IDR&(1u<<13))!=0;}
+#endif
 #define USART2_BASE 0x40004400u
 #define RCC_CR REG32(RCC_BASE+0x00)
 #define RCC_CFGR REG32(RCC_BASE+0x08)
@@ -55,6 +62,13 @@ static bool initialize(void){
  RCC_CFGR=(RCC_CFGR&~((15u<<4)|(7u<<8)|(7u<<11)|3u))|1u;
  if(!wait_mask(&RCC_CFGR,3u<<2,1u<<2))return false;
  RCC_AHB2ENR|=1u; (void)RCC_AHB2ENR;
+#ifdef HIL_GPIO_INPUT_DIAGNOSTIC
+ RCC_AHB2ENR|=1u<<2; (void)RCC_AHB2ENR;
+ /* PC13/B1 only: input, no internal pull; board owns the bias. */
+ GPIOC_MODER&=~(3u<<26);
+ GPIOC_PUPDR&=~(3u<<26);
+ hil_set_gpio_reader(&core,read_button);
+#endif
  RCC_APB1ENR1|=1u<<17; (void)RCC_APB1ENR1;
  RCC_APB1RSTR1|=1u<<17;RCC_APB1RSTR1&=~(1u<<17);
  RCC_CCIPR=(RCC_CCIPR&~(3u<<2))|(2u<<2); /* USART2 HSI16 */

@@ -34,10 +34,12 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many):
     group=parser.add_mutually_exclusive_group()
     group.add_argument("--port",help="Port HIL explicitement identifié")
     group.add_argument("--auto",action="store_true",help="Tester seulement si un seul candidat USB ST")
+    parser.add_argument("--button",action="store_true",help="Échantillonner PC13/B1 en lecture seule avec firmware GPIO 0.4")
     parser.add_argument("--repeat",type=int,default=1,help="Nombre de dialogues HELLO/CAPS (1–1000)")
     parser.add_argument("--report",type=Path,help="Enregistrer le résultat JSON localement")
     args=parser.parse_args(argv)
     if not 1<=args.repeat<=1000:parser.error("--repeat doit être compris entre 1 et 1000")
+    if args.button and args.repeat<2:parser.error("--button nécessite --repeat (au moins 2)")
     if args.repeat>1 and not (args.port or args.auto):parser.error("--repeat nécessite --port ou --auto")
     report={"status":"inventory","ports":[],"hil":None}
     code=0
@@ -47,7 +49,7 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many):
         if port:
             report["selected_port"]=port
             if args.repeat>1:
-                campaign=repeat_fn(port,args.repeat)
+                campaign=repeat_fn(port,args.repeat,gpio=True) if args.button else repeat_fn(port,args.repeat)
                 report["campaign"]=campaign
                 report["hil"]=campaign["hil"]
                 if campaign["error"] is not None or campaign["completed"]!=args.repeat:
@@ -58,7 +60,10 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many):
                 report["hil"]=caps
             if caps.get("qualified") is not False or caps.get("physical_outputs") is not False:
                 raise ValueError("CAPS non conforme au diagnostic verrouillé (aucune activation envoyée)")
-            report["status"]="hil_diagnostic_ok"
+            if args.button:
+                report["status"]="hil_gpio_input_ok" if campaign["gpio"]["verdict"]=="PASS" else "hil_gpio_input_inconclusive"
+                if report["status"]!="hil_gpio_input_ok":code=2
+            else:report["status"]="hil_diagnostic_ok"
     except Exception as exc:
         report["status"]="error";report["error"]=str(exc);code=1
     data=json.dumps(report,ensure_ascii=False,indent=2)

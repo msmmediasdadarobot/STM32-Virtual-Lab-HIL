@@ -39,3 +39,7 @@ Le cœur C hc_controller prend en charge une machine SAFE → CONFIGURED → ARM
 La qualification fixture est distincte de la qualification physique, toujours fausse. Les profils d'observation exclusive TP01/04/08 refusent SET. STOP reste prioritaire même sans session ou avec séquence ancienne ; il ne réarme pas un défaut. Le dernier doublon exact reçoit la réponse mémorisée sans exécuter la commande ; une ancienne séquence ou un même numéro avec contenu différent est rejeté. Renouveler la session avant débordement du compteur, uniquement hors armement. Heartbeat attendu tous les 250 ms ; défaut à 1 s ou perte de qualification. Le test de temporisation utilise une horloge injectée ; pas une mesure STM32.
 
 EDGES : deux octets channel_id, level ; time_us indique le front. SAMPLES : format v1 ci-dessus. IDs : 1=S1, 2=A1, 3=P1, 4=G1, 5=G3, 6=D1. Les fonctions d'encodage vérifient la direction du profil. Les acquisitions doivent être collectées par un pilote ; la fixture stdio ne génère aucun signal physique.
+
+## Extension GPIO diagnostic 0.4
+
+Sur HIL seule, HELLO avec JSON compact `{"diagnostic":"gpio_input"}` obtient CAPS standard enrichi de diagnostic_gpio=PC13 et gpio_raw=0 ou 1. Un HELLO ordinaire n’inclut pas gpio_raw. Aucune voie de laboratoire et aucune commande active ne sont autorisées ; la lecture est limitée au bouton B1. Les identifiants de trame et l’en-tête v1 sont inchangés.
