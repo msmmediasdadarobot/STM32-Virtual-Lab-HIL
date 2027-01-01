@@ -43,3 +43,10 @@ def export_thermal_csv(path,history):
         writer.writerow(["mode","profile","time_s","target_c","temperature_c","ambient_c","sensor_v","heater_on","adc_code"])
         for t,target,temp,ambient,sensor,heater,adc in history:
             writer.writerow(["SIMULATION","TP07T",f"{t:.9f}",f"{target:.6f}",f"{temp:.6f}",f"{ambient:.6f}",f"{sensor:.6f}",int(heater),adc])
+
+def export_bus_csv(path,profile_id,result):
+    with Path(path).open("w",encoding="utf-8",newline="") as f:
+        writer=csv.writer(f)
+        writer.writerow(["mode","profile","verdict",*result.headings])
+        for row in result.records:
+            writer.writerow(["SIMULATION",profile_id,result.status,*row])

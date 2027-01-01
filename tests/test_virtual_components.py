@@ -3,6 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 import pytest
 from PySide6 import QtWidgets
 from stm32_hil.profiles import load_catalog
+from stm32_hil.buses import BUS_IDS
 from stm32_hil.simulation import Simulation
 from stm32_hil.virtual_components import reading_for
 from stm32_hil.ui import LabWindow
@@ -13,6 +14,9 @@ def test_component_inactive_and_live(tp):
     sim=Simulation(CAT[tp])
     assert reading_for(tp,sim.snapshot()).value is None
     sim.arm();sim.start();sim.advance(.12)
+    if tp in BUS_IDS:
+        assert reading_for(tp,sim.snapshot()).value is None
+        sim.run_bus(2.5 if tp=="TP09" else 42)
     r=reading_for(tp,sim.snapshot())
     assert r.value is not None and 0<=r.value<=r.maximum
     sim.stop()

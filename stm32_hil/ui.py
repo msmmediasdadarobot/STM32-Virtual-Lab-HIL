@@ -8,8 +8,9 @@ import pyqtgraph as pg
 from . import __version__
 from .profiles import load_catalog, CHANNELS
 from .simulation import Simulation, State
+from .buses import BUS_IDS
 from .measurement import measure
-from .storage import export_csv, export_motor_csv, export_servo_csv, export_thermal_csv, record_session
+from .storage import export_csv, export_motor_csv, export_servo_csv, export_thermal_csv, export_bus_csv, record_session
 from .validation import verify_reference
 from .blackbox import load_capture, evaluate
 from .sampled_validation import read_report
@@ -43,8 +44,8 @@ QTabBar::tab {background:#1b2a36;padding:8px 13px;border-bottom:2px solid #34465
 QTabBar::tab:selected {border-bottom:2px solid #55dbbd;color:#55dbbd}
 QScrollArea {border:0}
 """
-ANALOG_CHANNELS={"S1","A1","RC_IN","RC_OUT","THERM_SENSOR"}
-COLORS={"RC_IN":"#ffd16a","RC_OUT":"#55dbbd","THERM_SENSOR":"#55dbbd","HEATER":"#ffd16a","S1":"#57b9f4","A1":"#59c9ee","P1":"#ffd16a","G1":"#78e0ae","G3":"#75e1d5","D1":"#f58d9d"}
+ANALOG_CHANNELS={"S1_V","S2_V","ADC1_V","ADC2_V","S1","A1","RC_IN","RC_OUT","THERM_SENSOR"}
+COLORS={"S1_V":"#ffd16a","S2_V":"#57b9f4","ADC1_V":"#55dbbd","ADC2_V":"#f58d9d","UART_TX":"#55dbbd","UART_RX":"#57b9f4","I2C_SCL":"#ffd16a","I2C_SDA":"#55dbbd","SPI_CS":"#57b9f4","SPI_SCK":"#ffd16a","SPI_MOSI":"#55dbbd","SPI_MISO":"#f58d9d","RC_IN":"#ffd16a","RC_OUT":"#55dbbd","THERM_SENSOR":"#55dbbd","HEATER":"#ffd16a","S1":"#57b9f4","A1":"#59c9ee","P1":"#ffd16a","G1":"#78e0ae","G3":"#75e1d5","D1":"#f58d9d"}
 
 class ProbeWorker(QtCore.QThread):
     done = QtCore.Signal(object)
@@ -175,6 +176,17 @@ class LabWindow(QtWidgets.QMainWindow):
         self.thermal_temp=self.thermal_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2),name="Température")
         self.thermal_ambient=self.thermal_plot.plot([],[],pen=pg.mkPen("#57b9f4",width=1),name="Ambiance")
         self.tabs.addTab(self.thermal_plot,"Thermostat")
+        self.bus_page=QtWidgets.QWidget()
+        bus_layout=QtWidgets.QVBoxLayout(self.bus_page)
+        self.bus_status=label("Exécuter un scénario pour afficher les résultats.","heading",True)
+        bus_layout.addWidget(self.bus_status)
+        self.bus_table=QtWidgets.QTableWidget()
+        self.bus_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.bus_table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.bus_table.verticalHeader().hide()
+        bus_layout.addWidget(self.bus_table)
+        self.tabs.addTab(self.bus_page,"Transactions")
+        self._displayed_bus=None
         cv.addWidget(self.tabs,4)
         controls=QtWidgets.QHBoxLayout()
         controls.addWidget(label("Fenêtre"))
@@ -239,6 +251,13 @@ class LabWindow(QtWidgets.QMainWindow):
         self.ambient.setSingleStep(1);self.ambient.setKeyboardTracking(False)
         rv.addWidget(self.ambient_label);rv.addWidget(self.ambient)
         self.heater_label=label("Chauffage : —","heading",True);rv.addWidget(self.heater_label)
+        self.bus_secondary_label=label("Paramètre secondaire","subtle",True)
+        self.bus_secondary=QtWidgets.QDoubleSpinBox();self.bus_secondary.setKeyboardTracking(False)
+        rv.addWidget(self.bus_secondary_label);rv.addWidget(self.bus_secondary)
+        self.bus_fault=QtWidgets.QCheckBox("Injecter un défaut")
+        self.bus_run=QtWidgets.QPushButton("Exécuter le scénario")
+        self.bus_run.setObjectName("primary")
+        rv.addWidget(self.bus_fault);rv.addWidget(self.bus_run)
         self.readouts=label("—",wrap=True); rv.addWidget(self.readouts)
         rv.addStretch(1)
         self.build_real_workspace()
@@ -266,6 +285,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.tabs.currentChanged.connect(self.redraw)
         self.motor_load.valueChanged.connect(self.change_motor_load)
         self.ambient.valueChanged.connect(self.change_ambient)
+        self.bus_run.clicked.connect(self.run_bus)
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
         self.import_capture.clicked.connect(self.do_import_capture)
@@ -365,11 +385,18 @@ class LabWindow(QtWidgets.QMainWindow):
         self._updating=True
         self.active_tp.setText(f"{p.id} — {p.title}")
         self.objective.setText(p.objective)
-        self.wiring.setText(p.wiring if p.id in ("TP06S","TP07R","TP07T") else p.wiring+"\nSchéma à respecter en mode réel après qualification.")
+        self.wiring.setText(p.wiring if p.id in (*BUS_IDS,"TP06S","TP07R","TP07T") else p.wiring+"\nSchéma à respecter en mode réel après qualification.")
         self.expected.setText(p.expected)
         self.control_title.setText("Consigne du DUT de référence (simulation)" if p.control in ("dac_op","frequency") and p.id!="TP05" else "Stimulus HIL virtuel")
+        self.value.setDecimals(0 if p.control=="byte" else 2)
         self.value.setRange(*p.limits); self.value.setValue(p.default); self.value.setSuffix(" "+p.unit)
         self.value.setSingleStep(1 if p.control=="temperature" else 5 if p.control=="angle" else (.1 if p.unit=="V" else (100 if p.limits[1]>=100 else .5)))
+        if p.id=="TP09": self.control_title.setText("Premier palier S1 (V)")
+        if p.id=="TP10": self.control_title.setText("Premier octet TX (décimal)")
+        if p.id=="TP11": self.control_title.setText("Température du capteur virtuel")
+        if p.id=="TP12": self.control_title.setText("Octet à écrire (décimal)")
+        if p.control=="byte": self.value.setSingleStep(1)
+        self.reset_bus_controls(p.id)
         if p.control=="angle": self.control_title.setText("Consigne angulaire du DUT de référence")
         if p.control=="temperature": self.control_title.setText("Consigne thermique du DUT de référence")
         self.button.setChecked(False)
@@ -423,12 +450,17 @@ class LabWindow(QtWidgets.QMainWindow):
         self.tabs.setTabVisible(3,motor)
         self.tabs.setTabVisible(4,sim and p.id=="TP06S")
         self.tabs.setTabVisible(5,sim and p.id=="TP07T")
-        self.tabs.setTabVisible(1,p.id!="TP07R")
+        self.tabs.setTabVisible(1,p.id not in ("TP07R","TP09"))
+        bus=sim and p.id in BUS_IDS
+        self.tabs.setTabVisible(6,bus)
+        for w in (self.bus_secondary_label,self.bus_secondary):
+            w.setVisible(bus and p.id in ("TP09","TP12"));w.setEnabled(bus)
+        for w in (self.bus_fault,self.bus_run): w.setVisible(bus);w.setEnabled(bus and self.sim.state==State.RUNNING)
         for widget in (self.ambient_label,self.ambient,self.heater_label):
             widget.setVisible(sim and p.id=="TP07T");widget.setEnabled(sim and p.id=="TP07T")
         for widget in (self.motor_load_label,self.motor_load,self.motor_speed_title,self.motor_component):
             widget.setVisible(motor);widget.setEnabled(motor)
-        self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
+        self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING) and (not bus or self.sim.bus_result is not None))
         self.verify.setEnabled(sim)
         available=(not sim) and self.worker is None and bool(self.port.currentData())
         self.mode.setEnabled(self.worker is None)
@@ -528,6 +560,27 @@ class LabWindow(QtWidgets.QMainWindow):
         if self._updating or self.is_real() or self.sim.profile.id!="TP06": return
         self.sim.set_motor_load(value/1000);self.redraw()
 
+    def reset_bus_controls(self,profile):
+        self.bus_fault.setChecked(False)
+        if profile=="TP09":
+            self.bus_secondary_label.setText("Second palier S2 (V)")
+            self.bus_secondary.setDecimals(2);self.bus_secondary.setRange(.2,3);self.bus_secondary.setValue(2.5)
+            self.bus_secondary.setSingleStep(.1);self.bus_fault.setText("Simuler un bloc perdu")
+        elif profile=="TP12":
+            self.bus_secondary_label.setText("Adresse mémoire (décimal)")
+            self.bus_secondary.setDecimals(0);self.bus_secondary.setRange(0,255);self.bus_secondary.setValue(42)
+            self.bus_secondary.setSingleStep(1);self.bus_fault.setText("Lire une mauvaise adresse")
+        elif profile=="TP11":self.bus_fault.setText("Simuler un NACK adresse")
+        elif profile=="TP10":self.bus_fault.setText("Corrompre un octet RX")
+
+    def run_bus(self):
+        if self.is_real() or self.sim.state!=State.RUNNING: return
+        try:
+            self.sim.run_bus(self.bus_secondary.value(),self.bus_fault.isChecked())
+        except (ValueError,RuntimeError) as exc:
+            self.bus_status.setText(str(exc));return
+        self.tabs.setCurrentIndex(6);self.redraw()
+
     def change_ambient(self,value):
         if self._updating or self.is_real() or self.sim.profile.id!="TP07T": return
         self.sim.set_ambient(value);self.redraw()
@@ -535,7 +588,7 @@ class LabWindow(QtWidgets.QMainWindow):
     def on_tick(self):
         if self.is_real(): return
         self.sim.advance(.05)
-        self.redraw()
+        if self.sim.profile.id not in BUS_IDS:self.redraw()
 
     def redraw(self,*args):
         if self.is_real():
@@ -548,6 +601,7 @@ class LabWindow(QtWidgets.QMainWindow):
             self.servo_target.setData([],[]);self.servo_position.setData([],[])
             self.thermal_target.setData([],[]);self.thermal_temp.setData([],[]);self.thermal_ambient.setData([],[])
             self.heater_label.setText("Chauffage : —")
+            self.bus_table.setRowCount(0);self._displayed_bus=None
             self.motor_component.set_reading(motor_reading(None))
             return
         window=self.window.currentData() if hasattr(self,"window") else 0
@@ -601,10 +655,30 @@ class LabWindow(QtWidgets.QMainWindow):
                 if m.frequency_hz is not None: desc+=f" · {m.frequency_hz:.1f} Hz"
                 if m.duty_pct is not None and k not in ANALOG_CHANNELS: desc+=f" · {m.duty_pct:.1f} %"
                 metric_lines.append(desc)
+        bus=self.sim.profile.id in BUS_IDS
+        result=self.sim.bus_result if bus and self.sim.state==State.RUNNING else None
+        if result is not self._displayed_bus:
+            self._displayed_bus=result
+            self.bus_table.setRowCount(0)
+            if result:
+                self.bus_table.setColumnCount(len(result.headings));self.bus_table.setHorizontalHeaderLabels(result.headings)
+                self.bus_table.setRowCount(len(result.rows))
+                for i,row in enumerate(result.rows):
+                    for j,value in enumerate(row):self.bus_table.setItem(i,j,QtWidgets.QTableWidgetItem(str(value)))
+                self.bus_status.setText(f"{result.status} — {result.summary}")
+                self.add_log(f"{self.sim.profile.id} : {result.status} — {result.summary}")
+            else:self.bus_status.setText("Exécuter un scénario pour afficher les résultats.")
+        if bus and result is None: self.bus_status.setText("Exécuter un scénario pour afficher les résultats.")
+        self.scope.setLabel("bottom","Temps transaction (s)" if bus else "Temps (s)")
+        self.logic.setLabel("bottom","Temps transaction (s)" if bus else "Temps (s)")
         motor_tab=is_motor and self.tabs.currentIndex()==2
-        self.window.setEnabled(not (motor_tab or encoder_tab or servo_tab or thermal_tab))
+        self.window.setEnabled(not (motor_tab or encoder_tab or servo_tab or thermal_tab or bus))
         self.export.setToolTip("Exporter vitesse et courant simulés (historique moteur)" if motor_tab else "Exporter la capture électrique simulée CSV")
-        if encoder_tab and shot.measurements:
+        if bus:
+            self.metrics.setText(("SIMULATION · "+result.status+" · "+result.summary) if result else "Simulation : armer, démarrer, exécuter le scénario.")
+            self.export.setToolTip("Exporter les résultats ou la trace de référence")
+            self.export.setEnabled(result is not None)
+        elif encoder_tab and shot.measurements:
             m=shot.measurements
             self.metrics.setText(f"Encodeur idéal 20 cycles/tr · A/B {m['Fréquence A/B'][0]:.2f} Hz · compteur x4 {m['Encodeur x4'][0]:.0f} · fenêtre 20 ms")
             self.export.setToolTip("Exporter les voies A/B simulées")
@@ -627,13 +701,16 @@ class LabWindow(QtWidgets.QMainWindow):
         encoder=self.sim.profile.id=="TP06" and self.tabs.currentIndex()==3
         servo=self.sim.profile.id=="TP06S" and self.tabs.currentIndex()==4
         thermal=self.sim.profile.id=="TP07T" and self.tabs.currentIndex()==5
+        bus=self.sim.profile.id in BUS_IDS and self.tabs.currentIndex()==6
+        if self.sim.profile.id in BUS_IDS and self.sim.bus_result is None:return
         if encoder and self.sim.state!=State.RUNNING: return
         filename=("TP06_moteur_simulation.csv" if motor else "TP06_encodeur_simulation.csv" if encoder else
                   "TP06S_servo_simulation.csv" if servo else "TP07T_thermostat_simulation.csv" if thermal else f"{self.sim.profile.id}_simulation.csv")
         path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",filename,"CSV (*.csv)")
         if path:
             try:
-                if motor: export_motor_csv(path,self.sim.motor_history)
+                if bus: export_bus_csv(path,self.sim.profile.id,self.sim.bus_result)
+                elif motor: export_motor_csv(path,self.sim.motor_history)
                 elif encoder: export_csv(path,self.sim.encoder_snapshot(),"TP06")
                 elif servo: export_servo_csv(path,self.sim.servo_history)
                 elif thermal: export_thermal_csv(path,self.sim.thermal_history)

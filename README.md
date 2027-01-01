@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.28.0 : circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.29.0 : acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
 
 ## Démarrage
 
@@ -33,6 +33,12 @@ Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la
 | 06 | PWM : moteur virtuel |
 | 07 | ADC : conversion |
 | 08 | DAC : génération analogique |
+| 09 | DMA : acquisition ADC à deux voies |
+| 10 | UART : écho |
+| 11 | I²C : capteur de température |
+| 12 | SPI : mémoire virtuelle |
+
+[Guide des TP09–TP12](docs/communications_virtuelles.md) · [Contrôle qualité 0.29](reports/controle_qualite_0.29.md). Ces quatre TP fonctionnent exclusivement en simulation ; les chronogrammes sont idéaux, sans accès aux bus physiques.
 
 La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel propose les diagnostics HELLO/CAPS, D1, B1 tamponné et la recette TP02 dédiée sous conditions de protection. Les sorties de laboratoire sont verrouillées ; toute liaison DUT exige une interface protégée et vérifiée.
 

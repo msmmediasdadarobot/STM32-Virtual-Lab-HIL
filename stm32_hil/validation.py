@@ -1,6 +1,7 @@
 """Repeatable software-only verification of the built-in DUT reference models."""
 from dataclasses import dataclass
 from .simulation import Simulation
+from .buses import BUS_IDS
 from .measurement import measure
 import numpy as np
 
@@ -61,6 +62,17 @@ def verify_reference(profile):
             m=measure(shot.time_axis,shot.traces["P1"])
             expect(f"Impulsion {angle}°",m is not None and m.duty_pct is not None and abs(m.duty_pct-(5+angle/36))<.15,"PWM de référence 50 Hz")
         expect("Fréquence servo",m is not None and m.frequency_hz is not None and abs(m.frequency_hz-50)<.1,"50 Hz")
+    elif profile.id in BUS_IDS:
+        secondary=2.5 if profile.id=="TP09" else 42
+        if profile.id=="TP11":
+            for temp in (-10.25,0.,37.5):
+                sim.set_value(temp);r=sim.run_bus()
+                expect("I2C lecture signée",r.status=="PASS" and r.measurements["Température lue"][0]==temp,r.summary)
+        else:
+            r=sim.run_bus(secondary)
+            expect("Scénario nominal",r.status=="PASS",r.summary)
+        r=sim.run_bus(secondary,True)
+        expect("Défaut injecté détecté",r.status=="FAIL",r.summary)
     elif profile.id=="TP07R":
         sim.set_value(2.5);step(1)
         expected=2.5*(1-np.exp(-1))

@@ -7,13 +7,15 @@ import math
 CHANNELS = {"S1":"HIL→DUT • DAC", "A1":"DUT→HIL • ADC",
             "P1":"DUT→HIL • capture", "G1":"HIL→DUT • GPIO",
             "G3":"HIL→DUT • timer", "D1":"DUT→HIL • GPIO"}
-CONTROLS = {"button", "frequency", "voltage", "dac_op", "angle", "temperature"}
+CONTROLS = {"button", "frequency", "voltage", "dac_op", "angle", "temperature", "byte", "sensor_temp"}
 EXPECTED = {
     "TP01":("frequency",("D1",)), "TP02":("button",("G1","D1")),
     "TP03":("button",("G1","P1")), "TP04":("frequency",("P1",)),
     "TP05":("frequency",("G3",)), "TP06":("voltage",("S1","P1")),
     "TP07":("voltage",("S1",)), "TP08":("dac_op",("A1",)), "TP06S":("angle",("P1",)),
-    "TP07R":("voltage",("RC_IN","RC_OUT")), "TP07T":("temperature",("THERM_SENSOR","HEATER"))
+    "TP07R":("voltage",("RC_IN","RC_OUT")), "TP07T":("temperature",("THERM_SENSOR","HEATER")),
+    "TP09":("voltage",("S1_V","S2_V","ADC1_V","ADC2_V")), "TP10":("byte",("UART_TX","UART_RX")),
+    "TP11":("sensor_temp",("I2C_SCL","I2C_SDA")), "TP12":("byte",("SPI_CS","SPI_SCK","SPI_MOSI","SPI_MISO"))
 }
 
 @dataclass(frozen=True)
@@ -34,6 +36,8 @@ class Profile:
             raise ValueError("Valeur numérique finie requise")
         if not self.limits[0] <= value <= self.limits[1]:
             raise ValueError("Valeur hors limites")
+        if self.control == "byte" and value!=int(value):
+            raise ValueError("Octet entier requis")
         if self.control == "button" and value not in (0,1):
             raise ValueError("État logique 0 ou 1 requis")
         return float(value)
@@ -60,6 +64,10 @@ def validate_profile(item: dict) -> Profile:
         raise ValueError("Plage analogique non qualifiée")
     if item["control"] == "frequency" and not 0.5 <= lo < hi <= 2000:
         raise ValueError("Fréquence non supportée")
+    if item["control"] == "byte" and bounds != [0,255]:
+        raise ValueError("Plage octet invalide")
+    if item["control"] == "sensor_temp" and bounds != [-40,125]:
+        raise ValueError("Plage capteur invalide")
     if item["control"] == "temperature" and bounds != [30,60]:
         raise ValueError("Plage thermique invalide")
     if item["control"] == "angle" and bounds != [0,180]:

@@ -27,6 +27,10 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
         "TP06S":("servo","Servomoteur virtuel","Position",180.,"°"),
         "TP07R":("voltage","Tension du condensateur","RC_OUT",3.3,"V"),
         "TP07T":("temperature","Température virtuelle","Capteur",100.,"°C"),
+        "TP09":("count","Blocs DMA reçus","DMA",100.,"blocs"),
+        "TP10":("count","Octets UART comparés","UART",1000.,"octets"),
+        "TP11":("count","Adresse I2C (décimal)","I2C",127.,""),
+        "TP12":("count","Octet SPI relu","SPI",255.,"octet"),
     }
     kind,title,channel,maximum,unit=specs[profile_id]
     value=None
@@ -37,7 +41,7 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
                 value=float(trace[-1]>1.65)
         else:
             key={"TP04":"Fréquence de référence","TP05":"Estimation DUT simulée",
-                 "TP06":"Commande moteur","TP07":"ADC DUT simulé","TP08":"DAC DUT simulé","TP06S":"Position servo","TP07R":"Sortie RC","TP07T":"Température"}[profile_id]
+                 "TP06":"Commande moteur","TP07":"ADC DUT simulé","TP08":"DAC DUT simulé","TP06S":"Position servo","TP07R":"Sortie RC","TP07T":"Température","TP09":"Blocs reçus","TP10":"Octets comparés","TP11":"Adresse","TP12":"Lu"}[profile_id]
             entry=shot.measurements.get(key)
             if entry and math.isfinite(entry[0]):
                 value=max(0.,min(maximum,float(entry[0])))

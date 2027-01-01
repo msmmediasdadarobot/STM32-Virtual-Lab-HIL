@@ -7,6 +7,7 @@ import numpy as np
 from .profiles import Profile
 from .motor import Motor
 from .plants import RC,Thermal
+from .buses import BUS_IDS,dma_campaign,uart_campaign,i2c_campaign,spi_campaign
 from .actuators import Servo, ENCODER_PPR, encoder_count, encoder_levels, servo_pulse, servo_frame, SERVO_PERIOD
 
 class State(str, Enum):
@@ -48,6 +49,8 @@ class Simulation:
         self.thermal_history=deque([(0.,45.,25.,25.,self.thermal.sensor_v,False,self.thermal.adc)],maxlen=4001)
         self._pulses=[]
         self._timeline=[(0.0,float(self.value))]
+        self.bus_result=None
+        self.spi_memory=bytearray(256)
         self.state=State.CONFIGURED
 
     def arm(self):
@@ -120,6 +123,16 @@ class Simulation:
         self.thermal.set_ambient(value)
         if self.t==0:
             self.thermal_history[0]=(0.,self.value,self.thermal.temperature,self.thermal.ambient,self.thermal.sensor_v,False,self.thermal.adc)
+
+    def run_bus(self,secondary=0,fault=False):
+        if self.state!=State.RUNNING or self.profile.id not in BUS_IDS:
+            raise RuntimeError("Scénario disponible en simulation RUNNING uniquement")
+        if self.profile.id=="TP09": result=dma_campaign(self.value,secondary,fault)
+        elif self.profile.id=="TP10": result=uart_campaign(self.value,fault)
+        elif self.profile.id=="TP11": result=i2c_campaign(self.value,fault)
+        else: result=spi_campaign(self.value,secondary,self.spi_memory,fault)
+        self.bus_result=result
+        return result
 
     def advance(self,dt):
         if not math.isfinite(dt) or not 0<=dt<=1:
@@ -218,6 +231,11 @@ class Simulation:
         return Snapshot(self.t,traces,x[keep],m if live else {},self.state)
 
     def snapshot(self,window_s=None,rate_hz=20000) -> Snapshot:
+        if self.profile.id in BUS_IDS:
+            result=self.bus_result
+            if self.state==State.RUNNING and result is not None:
+                return Snapshot(self.t,result.traces,result.times,result.measurements,self.state)
+            return Snapshot(self.t,{k:np.full(2,np.nan) for k in self.profile.channels},np.array([0.,.001]),{},self.state)
         if self.profile.id in ("TP07R","TP07T"):
             return self.plant_snapshot(window_s)
         if window_s is None:
