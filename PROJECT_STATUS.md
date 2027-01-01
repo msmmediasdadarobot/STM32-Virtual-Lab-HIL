@@ -1,4 +1,4 @@
-# État de développement — 0.12.0
+# État de développement — 0.13.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -19,7 +19,8 @@
 | L1 — entrée D1 PC7 | v0.9.0 : PASS 120/120, accord 100 %, 5 transitions stables |
 | L1 — analyseur logique réel D1 | v0.10.0 : essai macOS PASS ; lancement principal 0.10.1 confirmé |
 | L1 — observation DUT sur D1 sans référence B1 | v0.11.0 : observation réelle réussie (240/240, 10 transitions stables) ; qualification électrique complète en attente |
-| L1 — mesures numériques D1 | v0.12.0 : estimations automatiques testées ; validation graphique Mac à réaliser |
+| L1 — mesures numériques D1 | v0.12.0 : estimations automatiques validées sur Mac (240/240) |
+| L1 — génération G1 locale | v0.13.0 : firmware et tests hôte disponibles ; recette HIL seule à réaliser |
 | L1 — firmware actif, validation sur cartes | À réaliser |
 | Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |

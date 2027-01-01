@@ -58,3 +58,6 @@ Firmware 0.8.0-dac ; diagnostic_dac=DAC1_CH1_ADC2_IN17, physical_outputs=false e
 
 ## Extension entrée D1 pré-recette 0.9
 Firmware 0.9.0-d1-input, diagnostic_d1=PC7, diagnostic_gpio=PC13. HELLO canonique `{"diagnostic":"d1_input"}` renvoie CAPS avec d1_raw et b1_raw (0 ou 1), issus d'une lecture unique de GPIOC_IDR. Horodatage de l'en-tête exprimé en µs (résolution nominale 1 ms). Aucune sortie de laboratoire ; SET/ARM refusés. Le diagnostic PC compare les échantillons D1 à B1 pour la pré-recette locale.
+
+## Diagnostic G1 isolé (firmware 0.13.0)
+HELLO/CAPS : diagnostic_g1=PC6_PC7, g1_idle indique PC6 haute impédance et PC7 basse. SET à payload exact {"diagnostic":"g1_loopback","isolated":true} : impulsion fixe 1200 ms sur PC6, ACK avec g1_raw et d1_raw égaux à 1 seulement après lecture des deux broches. Après délai, PC6 revient en haute impédance ; STOP coupe immédiatement en fonctionnement nominal. ARM/START et tout SET général restent refusés. Ce mode exige HIL seule et boucle résistive locale ; aucune qualification de liaison DUT.

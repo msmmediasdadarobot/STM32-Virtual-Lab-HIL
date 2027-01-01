@@ -25,6 +25,7 @@ void hil_set_pwm_driver(hil_safe_t *s,hil_pwm_fn fn){s->pwm=fn;}
 void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
 void hil_set_dac_driver(hil_safe_t *s,hil_dac_fn fn){s->dac=fn;}
 void hil_set_d1_reader(hil_safe_t *s,hil_d1_fn fn){s->d1=fn;}
+void hil_set_g1_driver(hil_safe_t *s,hil_gpio_read_fn pulse,hil_gpio_read_fn idle){s->g1_pulse=pulse;s->g1_idle=idle;}
 static size_t append_uint(uint8_t *dst,uint16_t v){
  uint8_t d[5];size_t n=0,k=0;do{d[n++]=(uint8_t)(48+v%10u);v/=10u;}while(v);
  while(n)dst[k++]=d[--n];
@@ -65,7 +66,17 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    if(s->d1){
     base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.9.0-d1-input\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"lab_outputs_enabled\":false";
    }
+   if(s->g1_pulse){
+    base=s->led_active?
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.13.0-g1-loopback\",\"qualified\":false,\"channels\":[],\"physical_outputs\":true,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_g1\":\"PC6_PC7\",\"lab_outputs_enabled\":false":
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.13.0-g1-loopback\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_g1\":\"PC6_PC7\",\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
+   if(s->g1_pulse){
+    const char *field=s->g1_idle&&s->g1_idle()?",\"g1_idle\":true":",\"g1_idle\":false";
+    size_t k=strlen(field);memcpy(out->data+n,field,k);n+=k;
+   }
+
    bool requested=exact_payload(in,query);
    if(requested){
     const char *field=",\"gpio_raw\":";
@@ -137,6 +148,15 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    const char *a=",\"adc_raw\":";size_t k=strlen(a);memcpy(out->data+n,a,k);n+=k;n+=append_uint(out->data+n,raw);
    const char *b=",\"dac_disabled\":true}";k=strlen(b);memcpy(out->data+n,b,k);n+=k;out->len=(uint16_t)n;return true;
   }
+ }
+ /* Fixed isolated G1 loopback pulse; no general laboratory output. */
+ if(in->type==HIL_SET&&s->g1_pulse&&exact_payload(in,"{\"diagnostic\":\"g1_loopback\",\"isolated\":true}")){
+  if(s->state!=HIL_SAFE||s->led_active||!s->g1_idle||!s->g1_idle()){
+   isolate(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;
+  }
+  s->led_start_us=now;s->active_duration_us=1200000u;s->led_active=true;
+  if(!s->g1_pulse()){hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"HW_FAULT\"}");return true;}
+  out->type=HIL_ACK;answer_payload(out,in->seq,",\"code\":\"OK\",\"g1_raw\":1,\"d1_raw\":1,\"duration_ms\":1200}");return true;
  }
  /* All lab physically active operations remain forbidden in L1. */
  isolate(s);out->type=HIL_NACK;

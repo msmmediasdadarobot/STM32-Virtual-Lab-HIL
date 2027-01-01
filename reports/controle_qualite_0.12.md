@@ -25,3 +25,7 @@ Capture réelle distincte de la capture d'écran précédente (état initial 1).
 ## Limites
 
 La période est estimée au milieu des intervalles de transition, sous hypothèse de fronts non manqués. L'intervalle annoncé ne couvre ni erreurs d'horloge ni transitions non échantillonnées. La cadence de 12 échantillons/s ne permet pas de mesurer un PWM rapide. Pas de certification métrologique ni qualification électrique générale. Le test fonctionnel porte uniquement sur une entrée lente. Contrôle de développement distinct.
+
+## Confirmation macOS
+
+Capture opérateur du 1er janvier : version PC 0.12.0, acquisition 240/240, 10 transitions stables, 4 cycles, période 3,995 s, fréquence 0,25029 Hz, rapport cyclique 49,97 %, cadence 12,01 éch./s. Affichage automatique confirmé. Aucune qualification de la voie de stimulation.

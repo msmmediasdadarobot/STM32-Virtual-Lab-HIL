@@ -147,12 +147,13 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
         report["roundtrip_ms"]={k:round(v,3) for k,v in (("min",min(times)),("mean",mean(times)),("max",max(times)))}
     return report
 
-def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=False, dac=False):
+def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=False, dac=False, g1=False):
     """Fixed onboard LD2 test, HIL isolated. No arbitrary channel command."""
     if type(count) is not int or not 1<=count<=5 or not .6<=delay<=2 or not 0<timeout<=10:
         raise ValueError("Paramètres de test LED hors limites")
-    if pwm and dac:raise ValueError("Un seul diagnostic actif à la fois")
+    if sum(map(bool,(pwm,dac,g1)))>1:raise ValueError("Un seul diagnostic actif à la fois")
     if dac and count!=3:raise ValueError("Trois codes DAC fixes requis")
+    if g1:delay=max(delay,1.5)
     if pwm:
         if count!=3:raise ValueError("Trois rapports cycliques fixes requis")
         delay=max(delay,1.5)
@@ -187,10 +188,10 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=F
         raise TimeoutError("Aucune réponse à "+kind.name)
     def verify_caps(c):
         if (c.get("device")!="STM32-Virtual-Lab-HIL" or c.get("protocol")!=1
-            or c.get("firmware")!=("0.8.0-dac" if dac else ("0.6.0-pwm" if pwm else "0.5.0-led-pulse"))
-            or c.get("diagnostic_dac" if dac else ("diagnostic_pwm" if pwm else "diagnostic_led"))!=("DAC1_CH1_ADC2_IN17" if dac else ("TIM2_CH1_PA5" if pwm else "PA5"))
+            or c.get("firmware")!=("0.13.0-g1-loopback" if g1 else ("0.8.0-dac" if dac else ("0.6.0-pwm" if pwm else "0.5.0-led-pulse")))
+            or c.get("diagnostic_g1" if g1 else ("diagnostic_dac" if dac else ("diagnostic_pwm" if pwm else "diagnostic_led")))!=("PC6_PC7" if g1 else ("DAC1_CH1_ADC2_IN17" if dac else ("TIM2_CH1_PA5" if pwm else "PA5")))
             or c.get("qualified") is not False or c.get("lab_outputs_enabled") is not False
-            or c.get("physical_outputs") is not False):
+            or c.get("physical_outputs") is not False or (g1 and c.get("g1_idle") is not True)):
             raise ProtocolError("Firmware diagnostic attendu, HIL inactive et isolée")
     try:
         with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
@@ -211,7 +212,12 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=F
             verify_caps(caps);report["hil"]=caps
             try:
                 for i in range(count):
-                    if dac:
+                    if g1:
+                        ack=exchange(link,Kind.SET,{"diagnostic":"g1_loopback","isolated":True})
+                        if ack.get("g1_raw")!=1 or ack.get("d1_raw")!=1 or ack.get("duration_ms")!=1200:
+                            raise ProtocolError("Relecture boucle locale PC6/PC7 non conforme")
+                        pulse={"index":i+1,"g1_raw":1,"d1_raw":1}
+                    elif dac:
                         code=(1024,2048,3072)[i]
                         ack=exchange(link,Kind.SET,{"diagnostic":"dac_loopback","dac_code":code,"isolated":True})
                         raw=ack.get("adc_raw")

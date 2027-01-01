@@ -1,6 +1,6 @@
 /* Standalone HIL-only USART2 diagnostic, not a shield or active HIL firmware.
    Register definitions: RM0351 RCC/GPIO/USART, DS10198, UM1724.
-   Laboratory signal pins are not configured or driven. */
+   G1 variant drives only PC6 for isolated, time-limited loopback. */
 #include <stdint.h>
 #include <stdbool.h>
 #include "hil_safe.h"
@@ -12,6 +12,8 @@
 #define GPIOC_MODER REG32(GPIOC_BASE+0x00)
 #define GPIOC_PUPDR REG32(GPIOC_BASE+0x0c)
 #define GPIOC_IDR REG32(GPIOC_BASE+0x10)
+#define GPIOC_OTYPER REG32(GPIOC_BASE+0x04)
+#define GPIOC_BSRR REG32(GPIOC_BASE+0x18)
 static bool read_button(void){return (GPIOC_IDR&(1u<<13))!=0;}
 #ifdef HIL_D1_DIAGNOSTIC
 /* One IDR snapshot for both PC7 (D1) and PC13 (B1 reference). */
@@ -99,8 +101,28 @@ static bool pwm_start(uint8_t duty){
 #define DAC_MCR REG32(0x4000743cu)
 static bool dac_live;
 #endif
+#ifdef HIL_G1_DIAGNOSTIC
+static bool g1_live;
+static bool g1_idle(void){
+ return !g1_live && (GPIOC_MODER&(3u<<12))==(3u<<12) && !(GPIOC_IDR&(1u<<7));
+}
+static bool g1_pulse(void){
+ if(!g1_idle())return false;
+ GPIOC_OTYPER&=~(1u<<6);
+ GPIOC_PUPDR&=~(3u<<12);
+ GPIOC_BSRR=1u<<6;
+ GPIOC_MODER=(GPIOC_MODER&~(3u<<12))|(1u<<12);
+ g1_live=true;
+ /* Wait briefly for pad and resistive local loopback to settle. */
+ for(unsigned i=0;i<256;i++)if((GPIOC_IDR&((1u<<6)|(1u<<7)))==((1u<<6)|(1u<<7)))return true;
+ return false;
+}
+#endif
 static void isolate(void *unused){
  (void)unused;
+#ifdef HIL_G1_DIAGNOSTIC
+ if(g1_live){GPIOC_MODER|=3u<<12;GPIOC_BSRR=1u<<22;g1_live=false;}
+#endif
 #ifdef HIL_DAC_DIAGNOSTIC
  if(dac_live){DAC_CR=0;dac_live=false;}
 #endif
@@ -214,6 +236,11 @@ static bool initialize(void){
  GPIOC_MODER&=~(3u<<14);
  GPIOC_PUPDR&=~(3u<<14);
  hil_set_d1_reader(&core,read_d1);
+#ifdef HIL_G1_DIAGNOSTIC
+ GPIOC_MODER|=3u<<12;GPIOC_PUPDR&=~(3u<<12);
+ GPIOC_PUPDR=(GPIOC_PUPDR&~(3u<<14))|(2u<<14); /* PC7 weak pull-down for local loopback */
+ hil_set_g1_driver(&core,g1_pulse,g1_idle);
+#endif
 #endif
 #ifdef HIL_DAC_DIAGNOSTIC
  hil_set_dac_driver(&core,dac_loopback);

@@ -35,19 +35,20 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
     group.add_argument("--port",help="Port HIL explicitement identifié")
     group.add_argument("--auto",action="store_true",help="Tester seulement si un seul candidat USB ST")
     active=parser.add_mutually_exclusive_group()
+    active.add_argument("--g1-test",action="store_true",help="Boucle locale PC6 vers PC7 via résistance, HIL seule, DUT déconnectée")
     active.add_argument("--dac-test",action="store_true",help="DAC1_CH1 vers ADC2_IN17, boucle interne, HIL seule")
     active.add_argument("--pwm-test",action="store_true",help="PWM TIM2/LD2 25/50/75 %, HIL seule")
     active.add_argument("--led-test",action="store_true",help="Trois impulsions LD2/PA5, HIL seule")
-    parser.add_argument("--isolated",action="store_true",help="Confirmer HIL seule sans fils, DUT ou shield")
+    parser.add_argument("--isolated",action="store_true",help="Confirmer HIL seule sans DUT ni shield (boucle locale résistive uniquement pour --g1-test)")
     parser.add_argument("--d1-test",action="store_true",help="Pré-recette D1 PC7 relié à B1/PC13 via résistance sur HIL seule")
     parser.add_argument("--adc-test",action="store_true",help="Lire ADC1_IN0 VREFINT (sans fils)")
     parser.add_argument("--button",action="store_true",help="Échantillonner PC13/B1 en lecture seule avec firmware GPIO 0.4")
     parser.add_argument("--repeat",type=int,default=1,help="Nombre de dialogues HELLO/CAPS (1–1000)")
     parser.add_argument("--report",type=Path,help="Enregistrer le résultat JSON localement")
     args=parser.parse_args(argv)
-    active_test=args.led_test or args.pwm_test or args.dac_test
+    active_test=args.led_test or args.pwm_test or args.dac_test or args.g1_test
     if active_test and (not args.isolated or not args.port or args.button or args.adc_test or args.d1_test or args.repeat!=1):parser.error("Le test actif nécessite --isolated et --port, sans --button ni --repeat")
-    if args.isolated and not active_test:parser.error("--isolated nécessite --led-test, --pwm-test ou --dac-test")
+    if args.isolated and not active_test:parser.error("--isolated nécessite --led-test, --pwm-test, --dac-test ou --g1-test")
     if not 1<=args.repeat<=1000:parser.error("--repeat doit être compris entre 1 et 1000")
     if args.d1_test and (args.adc_test or args.button or args.repeat<6 or not args.port):parser.error("--d1-test nécessite --port et --repeat (au moins 6), sans autres tests")
     if args.adc_test and (args.button or args.repeat<2 or not args.port):parser.error("--adc-test nécessite --port et --repeat (au moins 2), sans --button")
@@ -61,7 +62,7 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
         if port:
             report["selected_port"]=port
             if active_test:
-                campaign=led_fn(port,dac=True) if args.dac_test else (led_fn(port,pwm=True) if args.pwm_test else led_fn(port))
+                campaign=led_fn(port,g1=True) if args.g1_test else led_fn(port,dac=True) if args.dac_test else (led_fn(port,pwm=True) if args.pwm_test else led_fn(port))
                 report["campaign"]=campaign
                 report["hil"]=campaign["hil"]
                 if campaign["error"] or campaign["completed"]!=campaign["requested"] or not campaign["stop_ack"]:
@@ -69,7 +70,7 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
                 if args.dac_test:
                     report["status"]="hil_dac_test_ok" if campaign["dac_verdict"]=="PASS" else "hil_dac_test_inconclusive"
                     if report["status"]!="hil_dac_test_ok":code=2
-                else:report["status"]="hil_pwm_test_ok" if args.pwm_test else "hil_led_test_ok"
+                else:report["status"]="hil_g1_test_ok" if args.g1_test else ("hil_pwm_test_ok" if args.pwm_test else "hil_led_test_ok")
                 caps=campaign["hil"]
             elif args.repeat>1:
                 campaign=repeat_fn(port,args.repeat,d1=True) if args.d1_test else (repeat_fn(port,args.repeat,adc=True) if args.adc_test else (repeat_fn(port,args.repeat,gpio=True) if args.button else repeat_fn(port,args.repeat)))

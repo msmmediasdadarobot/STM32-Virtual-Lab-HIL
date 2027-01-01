@@ -68,5 +68,16 @@ int main(void){
  assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
  g.data[g.len]=0;assert(strstr((char*)g.data,"\"d1_raw\":0")&&strstr((char*)g.data,"\"b1_raw\":1"));
  f.type=HIL_SET;assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_NACK);
+ hil_init(&s,disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_d1_reader(&s,d1_read);hil_set_g1_driver(&s,led_ok,led_ok);
+ const char *g1="{\"diagnostic\":\"g1_loopback\",\"isolated\":true}";
+ f.len=(uint16_t)strlen(g1);memcpy(f.data,g1,f.len);f.type=HIL_SET;
+ assert(hil_dispatch(&s,&f,10,&g)&&g.type==HIL_ACK&&s.led_active);
+ hil_tick(&s,1200009);assert(s.led_active);hil_tick(&s,1200010);assert(!s.led_active);
+ assert(hil_dispatch(&s,&f,1300000,&g)&&g.type==HIL_ACK&&s.led_active);
+ f.type=HIL_STOP;assert(hil_dispatch(&s,&f,1300001,&g)&&g.type==HIL_ACK&&!s.led_active);
+ f.type=HIL_SET;hil_set_g1_driver(&s,led_ok,led_bad);
+ assert(hil_dispatch(&s,&f,1400000,&g)&&g.type==HIL_NACK&&!s.led_active);
+ hil_set_g1_driver(&s,led_bad,led_ok);
+ assert(hil_dispatch(&s,&f,1500000,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT&&!s.led_active);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }
