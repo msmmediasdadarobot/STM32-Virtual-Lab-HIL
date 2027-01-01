@@ -276,7 +276,18 @@ static bool scope_wait(uint32_t origin,uint32_t offset,uint32_t start_ms){
 }
 static bool scope_command(uint8_t cmd,hil_frame_t *out){
  if(cmd==1)return hil_scope_next(&scope,out);
+#ifdef HIL_SCOPE_DC_DIAGNOSTIC
+ if(cmd==3){
+  hil_scope_reset(&scope);
+  GPIOA_MODER|=3u<<8;GPIOA_PUPDR&=~(3u<<8);
+  RCC_APB1ENR1|=1u<<29;(void)RCC_APB1ENR1;
+  SC_DAC_CR=0;SC_DAC_MCR=0;SC_DAC_DHR=2048u;SC_DAC_CR=1u;
+  return (SC_DAC_CR&1u)!=0;
+ }
+ if(cmd!=0&&cmd!=2)return false;
+#else
  if(cmd!=0)return false;
+#endif
  hil_scope_reset(&scope);
  if(!scope_init_adc())return false; /* no DAC enabled yet */
  GPIOA_MODER|=3u|(3u<<8);
@@ -288,12 +299,12 @@ static bool scope_command(uint8_t cmd,hil_frame_t *out){
  SC_TIM_CR1=0;SC_TIM_PSC=15;SC_TIM_ARR=0xffffffffu;
  SC_TIM_EGR=1;SC_TIM_CNT=0;SC_TIM_CR1=1;
  uint32_t start_ms=ticks,start=SC_TIM_CNT,first=0;
- SC_DAC_CR=1u;
+ if(cmd==0)SC_DAC_CR=1u;
  bool ok=true;
  for(uint16_t i=0;i<HIL_SCOPE_COUNT;i++){
   /* Drive first, settle 100 us before conversion; fixed 50-sample half-period. */
   if(!scope_wait(start,2000u+(uint32_t)i*1000u,start_ms)){ok=false;break;}
-  SC_DAC_DHR=((i/50u)&1u)?3072u:1024u;
+  if(cmd==0)SC_DAC_DHR=((i/50u)&1u)?3072u:1024u;
   if(!scope_wait(start,2100u+(uint32_t)i*1000u,start_ms)){ok=false;break;}
   uint32_t stamp=SC_TIM_CNT;if(!i)first=stamp;
   SC_ADC_ISR=(1u<<2)|(1u<<3)|(1u<<4);SC_ADC_CR|=1u<<2;
@@ -406,7 +417,11 @@ static bool initialize(void){
  GPIOC_PUPDR&=~(3u<<26);
  hil_set_gpio_reader(&core,read_button);
 #ifdef HIL_SCOPE_DIAGNOSTIC
+#ifdef HIL_SCOPE_DC_DIAGNOSTIC
+ hil_set_scope_dc_driver(&core,scope_command);
+#else
  hil_set_scope_driver(&core,scope_command);
+#endif
 #endif
 #ifdef HIL_D1_DIAGNOSTIC
  GPIOC_MODER&=~(3u<<14);

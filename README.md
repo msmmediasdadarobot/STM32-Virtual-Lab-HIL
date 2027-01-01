@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.20.1 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.21.0 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
 
 ## Démarrage
 
@@ -105,3 +105,5 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Recette PWM graphique](docs/analyseur_pwm_hil.md) (PC 0.19.0, firmware 0.18.0 inchangé), [contrôle qualité](reports/controle_qualite_0.19.md). HIL seule, résistance locale, pas de mesure DUT.
 
 - [Oscilloscope analogique local](docs/essai_analog_scope_hil.md) (0.20.0), [firmware](firmware/HIL_L476RG/images/hil_analog_scope_v0.20.0.hex), [contrôle qualité](reports/controle_qualite_0.20.md). HIL seule, une résistance ; mesure ADC échantillonnée.
+
+- [Diagnostic DC ADC/DAC séparé](docs/essai_analog_dc_hil.md) (0.21.0), [firmware](firmware/HIL_L476RG/images/hil_analog_dc_v0.21.0.hex), [contrôle qualité](reports/controle_qualite_0.21.md).

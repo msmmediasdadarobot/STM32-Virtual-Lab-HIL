@@ -27,6 +27,7 @@ void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
 void hil_set_dac_driver(hil_safe_t *s,hil_dac_fn fn){s->dac=fn;}
 void hil_set_d1_reader(hil_safe_t *s,hil_d1_fn fn){s->d1=fn;}
 void hil_set_scope_driver(hil_safe_t *s,hil_buffer_fn fn){s->scope=fn;}
+void hil_set_scope_dc_driver(hil_safe_t *s,hil_buffer_fn fn){s->scope=fn;s->scope_dc=true;}
 void hil_set_buffer_driver(hil_safe_t *s,hil_buffer_fn fn){s->buffer=fn;}
 void hil_set_g1_driver(hil_safe_t *s,hil_gpio_read_fn pulse,hil_gpio_read_fn idle){s->g1_pulse=pulse;s->g1_idle=idle;}
 void hil_set_tp02_driver(hil_safe_t *s,hil_gpio_read_fn pulse,hil_gpio_read_fn idle){hil_set_g1_driver(s,pulse,idle);s->tp02=true;}
@@ -103,6 +104,11 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    if(s->scope){
     base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.20.0-analog-scope\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"lab_outputs_enabled\":false";
    }
+   if(s->scope_dc){
+    base=s->led_active?
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.21.0-analog-dc\",\"qualified\":false,\"channels\":[],\"physical_outputs\":true,\"diagnostic_gpio\":\"PC13\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"diagnostic_dc\":true,\"lab_outputs_enabled\":false":
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.21.0-analog-dc\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"diagnostic_dc\":true,\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
    if(s->g1_pulse){
     const char *field=s->g1_idle&&s->g1_idle()?",\"g1_idle\":true":",\"g1_idle\":false";
@@ -140,6 +146,19 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
   if(s->state!=HIL_FAULT)s->state=HIL_SAFE;
   s->have_session=false;out->type=HIL_ACK;
   answer_payload(out,in->seq,",\"code\":\"OK\"}");return true;
+ }
+ /* Local DC diagnosis only. DAC pulse uses existing nonblocking timeout. */
+ if(in->type==HIL_SET&&s->scope_dc&&
+    (exact_payload(in,"{\"diagnostic\":\"scope_adc_dc\",\"isolated\":true}")||
+     exact_payload(in,"{\"diagnostic\":\"scope_dac_dc\",\"isolated\":true}"))){
+  if(s->state!=HIL_SAFE||s->led_active){out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;}
+  bool dac=exact_payload(in,"{\"diagnostic\":\"scope_dac_dc\",\"isolated\":true}");
+  if(dac){s->led_start_us=now;s->active_duration_us=8000000u;s->led_active=true;}
+  bool ok=s->scope(dac?3:2,out);
+  if(!ok){hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"SCOPE_FAILED\"}");return true;}
+  if(dac){out->type=HIL_ACK;answer_payload(out,in->seq,",\"code\":\"OK\",\"dac_code\":2048,\"duration_ms\":8000}");}
+  else isolate(s);
+  return true;
  }
  /* One bounded local DAC-ADC capture; driver releases DAC before reply. */
  if(in->type==HIL_SET&&s->scope&&exact_payload(in,"{\"diagnostic\":\"scope_loopback\",\"isolated\":true}")){

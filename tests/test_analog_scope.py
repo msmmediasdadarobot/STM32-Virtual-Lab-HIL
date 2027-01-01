@@ -76,3 +76,43 @@ def test_inverted_phases_nonnegative_vpp():
     r=summarize(t,a)
     assert r["phase_delta_v_nominal"]<0 and r["vpp_nominal"]>0
     assert r["verdict"]=="FAIL" and not r["mains_like_interference"]
+
+class DCLink(Link):
+    mode="ground"
+    def write(self,raw):
+        f=Frame.decode(raw[:-1]);self.seq+=1;self.commands.append(f.kind)
+        if f.kind==Kind.HELLO and not f.object():
+            r=Frame.json(Kind.CAPS,self.seq,dict(device="STM32-Virtual-Lab-HIL",protocol=1,
+                firmware="0.21.0-analog-dc",diagnostic_scope="PA4_DAC1_PA0_ADC1_1KHZ",
+                diagnostic_dc=True,qualified=False,physical_outputs=False,lab_outputs_enabled=False,channels=[]),flags=2)
+        elif f.kind==Kind.SET:
+            assert f.object()==dict(diagnostic="scope_dac_dc" if self.mode=="dac" else "scope_adc_dc",isolated=True)
+            if self.mode=="dac":
+                r=Frame.json(Kind.ACK,self.seq,dict(seq=f.seq,code="OK",dac_code=2048,duration_ms=8000),flags=2)
+            else:r=Frame(Kind.STATUS,self.seq,struct.pack("<HB",COUNT,1),2)
+        elif f.kind==Kind.HELLO:
+            assert f.object()==dict(diagnostic="scope_next")
+            first=self.cursor;n=min(PAGE,COUNT-first);self.cursor+=n
+            p=struct.pack("<HH",first,n)+b"".join(struct.pack("<IH",i*1000,4090 if self.mode=="3v3" else 2) for i in range(first,first+n))
+            r=Frame(Kind.SAMPLES,self.seq,p,2)
+        else:
+            assert f.kind==Kind.STOP
+            r=Frame.json(Kind.ACK,self.seq,dict(seq=f.seq,code="OK"),flags=2)
+        self.rx=r.encode();return len(raw)
+
+@pytest.mark.parametrize("mode",["ground","3v3"])
+def test_dc_adc(mode):
+    r=capture("mock",isolated=True,mode=mode,serial_factory=type("DC",(DCLink,),{"mode":mode}))
+    assert r["verdict"]=="PASS" and r["completed"]==COUNT and r["stop_ack"]
+
+def test_dc_adc_wrong_level():
+    r=capture("mock",isolated=True,mode="3v3",serial_factory=DCLink)
+    assert r["verdict"]=="FAIL"
+
+def test_dc_dac_not_physical_pass():
+    r=capture("mock",isolated=True,mode="dac",serial_factory=type("DC",(DCLink,),{"mode":"dac"}))
+    assert r["verdict"]=="MESURE_MULTIMETRE_REQUISE" and r["stop_ack"] and r["output_released"]
+
+def test_dc_refuses_old_firmware():
+    r=capture("mock",isolated=True,mode="dac",serial_factory=Link)
+    assert r["error"] and Link.commands==[Kind.HELLO]

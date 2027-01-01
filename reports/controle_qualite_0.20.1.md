@@ -7,3 +7,5 @@
 - Tests Python : 125/125 PASS, dont inversion des phases et saturation 50 Hz ; un avertissement de dépendance pytest.
 - Aucun changement firmware, pas de nouveau téléversement.
 - Reste à vérifier physiquement : continuité, choix des broches, sortie DAC et entrée ADC. Ne pas qualifier l'oscilloscope pour DUT avant résolution.
+
+Le second essai opérateur 0.20.1 a reçu 1000/1000 points et confirmé STOP ; pas de signal 10 Hz, médianes 0,556/0,329 V, max 1,373 V. Recette FAIL ; diagnostic DC séparé requis.

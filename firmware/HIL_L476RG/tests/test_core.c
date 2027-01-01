@@ -6,7 +6,8 @@
 static void disable(void *p){(*(unsigned*)p)++;}
 static bool led_ok(void){return true;}
 static bool led_bad(void){return false;}
-static unsigned scope_starts;
+static unsigned scope_starts,dc_starts;
+static bool scope_dc_ok(uint8_t cmd,hil_frame_t *f){if(cmd==2||cmd==3){dc_starts++;f->type=HIL_STATUS;return true;}return false;}
 static bool scope_ok(uint8_t cmd,hil_frame_t *f){if(cmd==0){scope_starts++;f->type=HIL_STATUS;return true;}if(cmd==1){f->type=HIL_SAMPLES;return true;}return false;}
 static unsigned captures;
 static bool capture_ok(uint8_t duty,uint16_t *period,uint16_t *high){captures++;*period=1000;*high=duty*10;return true;}
@@ -111,5 +112,17 @@ int main(void){
  assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_STATUS&&scope_starts==1);
  f.data[0]='x';assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&scope_starts==1);
  f.type=HIL_ARM;assert(hil_dispatch(&s,&f,3,&g)&&g.type==HIL_NACK&&scope_starts==1);
+ hil_init(&s,disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_scope_dc_driver(&s,scope_dc_ok);
+ const char *adc_dc="{\"diagnostic\":\"scope_adc_dc\",\"isolated\":true}";
+ const char *dac_dc="{\"diagnostic\":\"scope_dac_dc\",\"isolated\":true}";
+ f.type=HIL_SET;f.len=(uint16_t)strlen(adc_dc);memcpy(f.data,adc_dc,f.len);
+ assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_STATUS&&!s.led_active&&dc_starts==1);
+ f.len=(uint16_t)strlen(dac_dc);memcpy(f.data,dac_dc,f.len);
+ assert(hil_dispatch(&s,&f,100,&g)&&g.type==HIL_ACK&&s.led_active&&dc_starts==2);
+ assert(hil_dispatch(&s,&f,200,&g)&&g.type==HIL_NACK&&dc_starts==2);
+ hil_tick(&s,8000099u);assert(s.led_active);
+ hil_tick(&s,8000100u);assert(!s.led_active);
+ assert(hil_dispatch(&s,&f,9000000u,&g)&&g.type==HIL_ACK&&s.led_active);
+ f.type=HIL_STOP;f.len=0;assert(hil_dispatch(&s,&f,9001000u,&g)&&g.type==HIL_ACK&&!s.led_active);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }

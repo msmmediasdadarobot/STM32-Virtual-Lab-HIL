@@ -30,7 +30,7 @@ class AnalogMonitor(QtWidgets.QDialog):
         outer=QtWidgets.QVBoxLayout(self)
         title=QtWidgets.QLabel("Oscilloscope analogique — ADC1 / PA0")
         title.setStyleSheet("font-size:20px;font-weight:bold");outer.addWidget(title)
-        w=QtWidgets.QLabel("HIL seule : PA4 CN7-32 → 1–4,7 kΩ → PA0 CN7-28 ; DUT déconnectée.\nFirmware 0.20.0-analog-scope · 1 000 points · 1 kHz nominal · DAC local arrêté avant transfert.")
+        w=QtWidgets.QLabel("HIL seule : PA4 CN7-32 → 1–4,7 kΩ → PA0 CN7-28 ; DUT déconnectée.\nFirmware 0.20.0 ou 0.21.0 · 1 000 points · 1 kHz nominal · DAC local arrêté avant transfert.")
         w.setWordWrap(True);outer.addWidget(w)
         self.confirm=QtWidgets.QCheckBox("Je confirme la boucle locale résistive, sans DUT ni autre signal.")
         outer.addWidget(self.confirm)
