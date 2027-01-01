@@ -23,6 +23,7 @@ void hil_set_gpio_reader(hil_safe_t *s,hil_gpio_read_fn fn){s->gpio_read=fn;}
 void hil_set_led_driver(hil_safe_t *s,hil_led_pulse_fn fn){s->led_pulse=fn;}
 void hil_set_pwm_driver(hil_safe_t *s,hil_pwm_fn fn){s->pwm=fn;}
 void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
+void hil_set_dac_driver(hil_safe_t *s,hil_dac_fn fn){s->dac=fn;}
 static size_t append_uint(uint8_t *dst,uint16_t v){
  uint8_t d[5];size_t n=0,k=0;do{d[n++]=(uint8_t)(48+v%10u);v/=10u;}while(v);
  while(n)dst[k++]=d[--n];
@@ -56,6 +57,9 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    }
    if(s->adc){
     base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.7.0-adc\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_adc\":\"ADC1_IN0_VREFINT\",\"lab_outputs_enabled\":false";
+   }
+   if(s->dac){
+    base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.8.0-dac\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_dac\":\"DAC1_CH1_ADC2_IN17\",\"lab_outputs_enabled\":false";
    }
    size_t n=strlen(base);memcpy(out->data,base,n);
    bool requested=exact_payload(in,query);
@@ -108,6 +112,21 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    s->led_start_us=now;s->active_duration_us=1200000u;s->led_active=true;
    if(!s->pwm(duty)){hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"HW_FAULT\"}");return true;}
    out->type=HIL_ACK;answer_payload(out,in->seq,suffix);return true;
+  }
+ }
+ if(in->type==HIL_SET&&s->dac){
+  uint16_t code=0,raw=0;
+  if(exact_payload(in,"{\"diagnostic\":\"dac_loopback\",\"dac_code\":1024,\"isolated\":true}"))code=1024;
+  else if(exact_payload(in,"{\"diagnostic\":\"dac_loopback\",\"dac_code\":2048,\"isolated\":true}"))code=2048;
+  else if(exact_payload(in,"{\"diagnostic\":\"dac_loopback\",\"dac_code\":3072,\"isolated\":true}"))code=3072;
+  if(code){
+   if(s->state!=HIL_SAFE||s->led_active){out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;}
+   if(!s->dac(code,&raw)||raw>4095){hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"HW_FAULT\"}");return true;}
+   /* Callback guarantees DAC stopped before ACK, not an external voltage measurement. */
+   out->type=HIL_ACK;answer_payload(out,in->seq,",\"code\":\"OK\",\"dac_code\":");
+   size_t n=out->len;n+=append_uint(out->data+n,code);
+   const char *a=",\"adc_raw\":";size_t k=strlen(a);memcpy(out->data+n,a,k);n+=k;n+=append_uint(out->data+n,raw);
+   const char *b=",\"dac_disabled\":true}";k=strlen(b);memcpy(out->data+n,b,k);n+=k;out->len=(uint16_t)n;return true;
   }
  }
  /* All lab physically active operations remain forbidden in L1. */

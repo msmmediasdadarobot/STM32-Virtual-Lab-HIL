@@ -88,8 +88,18 @@ static bool pwm_start(uint8_t duty){
         (TIM2_CCER&1u)&&(TIM2_CR1&1u);
 }
 #endif
+#ifdef HIL_DAC_DIAGNOSTIC
+#define DAC_CR REG32(0x40007400u)
+#define DAC_DHR12R1 REG32(0x40007408u)
+#define DAC_DOR1 REG32(0x4000742cu)
+#define DAC_MCR REG32(0x4000743cu)
+static bool dac_live;
+#endif
 static void isolate(void *unused){
  (void)unused;
+#ifdef HIL_DAC_DIAGNOSTIC
+ if(dac_live){DAC_CR=0;dac_live=false;}
+#endif
 #ifdef HIL_PWM_DIAGNOSTIC
  if(pwm_live){GPIOA_MODER|=3u<<10;TIM2_CCER=0;TIM2_CR1=0;RCC_APB1ENR1&=~1u;pwm_live=false;}
 #endif
@@ -138,6 +148,49 @@ static bool adc_vrefint(uint16_t *raw,uint16_t *cal){
  fail:adc_failed=true;return false;
 }
 #endif
+#ifdef HIL_DAC_DIAGNOSTIC
+/* RM0351: DAC1_CH1, mode 011 (internal only, unbuffered), ADC2_IN17.
+   No GPIO pin setup; DAC disabled before sending response. */
+#define ADC2_ISR REG32(0x50040100u)
+#define ADC2_CR REG32(0x50040108u)
+#define ADC2_CFGR REG32(0x5004010cu)
+#define ADC2_SMPR2 REG32(0x50040118u)
+#define ADC2_SQR1 REG32(0x50040130u)
+#define ADC2_DR REG32(0x50040140u)
+#define ADC_COMMON_CCR REG32(0x50040308u)
+static bool adc2_ready;
+static bool dac_loopback(uint16_t code,uint16_t *raw){
+ if(code!=1024&&code!=2048&&code!=3072)return false;
+ if(!adc2_ready){
+  RCC_AHB2ENR|=1u<<13;(void)RCC_AHB2ENR;
+  ADC_COMMON_CCR=2u<<16; /* 8 MHz synchronous ADC clock */
+  ADC2_CR=0;ADC2_CR=1u<<28;
+  for(volatile unsigned i=0;i<1600u;i++){}
+  ADC2_CR|=1u<<31;
+  if(!wait_mask(&ADC2_CR,1u<<31,0))return false;
+  for(volatile unsigned i=0;i<1600u;i++){}
+  ADC2_CFGR=0;ADC2_SMPR2=7u<<21;ADC2_SQR1=17u<<6;
+  ADC2_ISR=1u;ADC2_CR|=1u;
+  if(!wait_mask(&ADC2_ISR,1u,1u))return false;
+  adc2_ready=true;
+ }
+ RCC_APB1ENR1|=1u<<29;(void)RCC_APB1ENR1;
+ DAC_CR=0;DAC_MCR=3u; /* internal only, channel 1 */
+ if((DAC_MCR&7u)!=3u)return false;
+ DAC_DHR12R1=code;dac_live=true;DAC_CR=1u;
+ for(volatile unsigned i=0;i<16000u;i++){}
+ bool ok=(DAC_DOR1&4095u)==code;
+ /* Discard first conversion; then read the second. */
+ for(unsigned j=0;ok&&j<2;j++){
+  ADC2_ISR=(1u<<2)|(1u<<3)|(1u<<4);ADC2_CR|=1u<<2;
+  if(!wait_mask(&ADC2_ISR,1u<<2,1u<<2)||(ADC2_ISR&(1u<<4)))ok=false;
+  else *raw=(uint16_t)(ADC2_DR&0xffffu);
+ }
+ DAC_CR=0;bool stopped=(DAC_CR&1u)==0;
+ if(stopped)dac_live=false;
+ return ok&&stopped&&*raw<=4095u;
+}
+#endif
 static bool initialize(void){
  /* Set flash wait states conservatively, system clock to HSI16. */
  FLASH_ACR=(FLASH_ACR&~7u)|1u;
@@ -153,6 +206,9 @@ static bool initialize(void){
  GPIOC_MODER&=~(3u<<26);
  GPIOC_PUPDR&=~(3u<<26);
  hil_set_gpio_reader(&core,read_button);
+#ifdef HIL_DAC_DIAGNOSTIC
+ hil_set_dac_driver(&core,dac_loopback);
+#endif
 #ifdef HIL_ADC_DIAGNOSTIC
  hil_set_adc_reader(&core,adc_vrefint);
 #endif

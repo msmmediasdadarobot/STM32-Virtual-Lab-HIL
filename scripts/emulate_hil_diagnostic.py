@@ -9,7 +9,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import UC_ARM_REG_SP
 from stm32_hil.protocol import Frame,Kind,Decoder
 
-def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False):
+def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False,dac=False):
     b=Path(image).read_bytes()
     sp,pc=struct.unpack_from("<II",b)
     assert sp==0x20018000 and pc&1 and 0x08000000<=pc<0x08000000+len(b)
@@ -20,8 +20,8 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False):
     u.mem_map(0x40000000,0x30000)
     u.mem_map(0x48000000,0x1000)
     u.mem_map(0xe000e000,0x2000)
+    if adc or dac:u.mem_map(0x50040000,0x1000)
     if adc:
-        u.mem_map(0x50040000,0x1000)
         u.mem_map(0x1fff7000,0x1000)
         u.mem_write(0x1fff75aa,struct.pack("<H",1650))
     u.reg_write(UC_ARM_REG_SP,sp)
@@ -41,6 +41,18 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False):
             put(address,(get(address)&~12)|((get(address)&3)<<2))
         elif address==0x4000441c:
             put(address,(3<<21)|(1<<7)|((1<<5) if queue else 0))
+        elif dac and address==0x50040108:
+            if get(address)&(1<<31):put(address,get(address)&~(1<<31))
+        elif dac and address==0x50040100:
+            cr=get(0x50040108)
+            put(address,(1 if cr&1 else 0)|(4 if cr&4 else 0))
+        elif dac and address==0x4000742c:
+            assert get(0x4000743c)&7==3 and get(0x40007400)&1
+            put(address,get(0x40007408))
+        elif dac and address==0x50040140:
+            assert get(0x50040308)==2<<16 and get(0x50040118)==7<<21 and get(0x50040130)==17<<6
+            assert get(0x40007400)&1 and get(0x4000743c)&7==3
+            put(address,get(0x40007408)+2);put(0x50040108,get(0x50040108)&~4)
         elif adc and address==0x50040008:
             if get(address)&(1<<31):put(address,get(address)&~(1<<31))
         elif adc and address==0x50040000:
@@ -65,6 +77,8 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False):
             response.append(value&255)
             if not value&255:
                 frames=decoder.feed(bytes(response));decoded.extend(frames);response.clear()
+                if dac and frames:
+                    assert get(0x40007400)&1==0
                 if pwm and frames:
                     f=frames[-1];o=f.object()
                     if f.kind==Kind.ACK and "duty_pct" in o:
@@ -93,6 +107,16 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False):
     return decoded
 
 if __name__=="__main__":
+    if len(sys.argv)>2 and sys.argv[2]=="--dac":
+        req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
+        req.extend(Frame.json(Kind.SET,i,{"diagnostic":"dac_loopback","dac_code":c,"isolated":True}).encode() for i,c in enumerate((1024,2048,3072),2))
+        req.extend([Frame(Kind.ARM,5).encode(),Frame(Kind.STOP,6).encode()])
+        result=boot(sys.argv[1],req,[],dac=True)
+        assert result[0].object()["firmware"]=="0.8.0-dac"
+        assert all(r.kind==Kind.ACK and r.object()["dac_code"]==c and r.object()["adc_raw"]==c+2 and r.object()["dac_disabled"] is True for c,r in zip((1024,2048,3072),result[1:4]))
+        assert result[-2].kind==Kind.NACK and result[-1].kind==Kind.ACK
+        print("PASS: Cortex-M4 DAC1 internal-only mode, ADC2_IN17 (mock conversion), DAC disabled before ACK; ARM refused")
+        raise SystemExit(0)
     if len(sys.argv)>2 and sys.argv[2]=="--adc":
         req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
         req.extend(Frame.json(Kind.HELLO,i,{"diagnostic":"adc_vrefint"}).encode() for i in (2,3,4))

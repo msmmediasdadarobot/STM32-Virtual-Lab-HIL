@@ -52,3 +52,6 @@ Firmware 0.6.0-pwm, diagnostic_pwm=TIM2_CH1_PA5. SET canonique : `{"diagnostic":
 
 ## Extension ADC diagnostic 0.7
 Firmware 0.7.0-adc, diagnostic_adc=ADC1_IN0_VREFINT, aucune sortie active. HELLO canonique `{"diagnostic":"adc_vrefint"}` renvoie CAPS avec adc_raw et vrefint_cal (codes 12 bits) ou adc_error=ADC_NOT_READY. La tension estimée VREF+ (mV) est calculée côté PC : 3000 × vrefint_cal/adc_raw. ARM et SET sont refusés.
+
+## Extension DAC diagnostic 0.8
+Firmware 0.8.0-dac ; diagnostic_dac=DAC1_CH1_ADC2_IN17, physical_outputs=false et lab_outputs_enabled=false. SET canonique : `{"diagnostic":"dac_loopback","dac_code":1024,"isolated":true}` (1024, 2048, 3072 uniquement). ACK contient le code envoyé, adc_raw (ADC2, 12 bits) et dac_disabled=true après la désactivation du DAC. Toute autre activation, dont ARM, est refusée. Aucun SET rejoué automatiquement. STOP reste tenté après erreur.

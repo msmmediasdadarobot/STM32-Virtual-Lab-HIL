@@ -10,6 +10,8 @@ static bool pwm_ok(uint8_t duty){return duty==50;}
 static bool adc_ok(uint16_t *raw,uint16_t *cal){*raw=1500;*cal=1650;return true;}
 static bool adc_bad(uint16_t *raw,uint16_t *cal){(void)raw;(void)cal;return false;}
 static bool gpio(void){return true;}
+static bool dac_ok(uint16_t code,uint16_t *raw){*raw=code+2;return true;}
+static bool dac_bad(uint16_t code,uint16_t *raw){(void)code;(void)raw;return false;}
 int main(void){
  assert(hil_crc16((const uint8_t*)"123456789",9)==0x29b1);
  uint8_t bytes[HIL_ENCODED_MAX+1];hil_frame_t f={0},g;
@@ -51,5 +53,13 @@ int main(void){
  hil_set_adc_reader(&s,adc_bad);assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_CAPS);
  g.data[g.len]=0;assert(strstr((char*)g.data,"ADC_NOT_READY"));
  f.type=HIL_ARM;assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK);
+ hil_init(&s,disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_dac_driver(&s,dac_ok);
+ const char *da="{\"diagnostic\":\"dac_loopback\",\"dac_code\":1024,\"isolated\":true}";
+ f.len=(uint16_t)strlen(da);memcpy(f.data,da,f.len);f.type=HIL_SET;
+ assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_ACK&&!s.led_active);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"adc_raw\":1026")&&strstr((char*)g.data,"\"dac_disabled\":true"));
+ f.data[0]='x';assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_NACK);
+ memcpy(f.data,da,f.len);hil_set_dac_driver(&s,dac_bad);
+ assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }

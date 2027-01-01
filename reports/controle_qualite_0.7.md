@@ -23,3 +23,6 @@ SHA256 binaire : b8a79e37702929c78863de94198d4610efeb627ca5b4d9b6e22084b03fb230e
 - L'émulation utilise des MMIO et des données analogiques fictifs ; elle ne prouve pas le comportement du silicium, les délais de démarrage ou les erreurs de mesure.
 - L'entrée ADC externe, DAC, acquisition DMA, cartographie HIL-DUT et firmware universel restent à qualifier.
 - Contrôle de développement séparé ; pas de certification tierce.
+
+## Recette physique — 1 janvier 2027
+Journal opérateur : 0.7.0-adc, hil_adc_test_ok, 20/20 conversions, error=null, verdict PASS. Code ADC min 1490, max 1492 ; calibration usine lue 1648. VREF+ estimée : minimum 3313,67 mV, moyenne 3315,68 mV, maximum 3318,12 mV, étendue 4,45 mV. RTT : 30,959/31,755/34,008 ms (min/moy/max). La stabilité de la voie interne et l'estimation VREF+ sont confirmées pour cette campagne. Ne pas interpréter l'étendue comme une mesure d'exactitude ni le RTT comme période d'échantillonnage. Aucune entrée externe qualifiée.
