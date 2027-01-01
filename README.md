@@ -107,3 +107,5 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Oscilloscope analogique local](docs/essai_analog_scope_hil.md) (0.20.0), [firmware](firmware/HIL_L476RG/images/hil_analog_scope_v0.20.0.hex), [contrôle qualité](reports/controle_qualite_0.20.md). HIL seule, une résistance ; mesure ADC échantillonnée.
 
 - [Diagnostic DC ADC/DAC séparé](docs/essai_analog_dc_hil.md) (0.21.0), [firmware](firmware/HIL_L476RG/images/hil_analog_dc_v0.21.0.hex), [contrôle qualité](reports/controle_qualite_0.21.md).
+
+Recette physique analogique 0.21.0 : PASS sur HIL seule (ADC GND/3,3 V, DAC 1,65 V au multimètre, boucle 10 Hz et 1000/1000 points). Qualification HIL–DUT en attente.
