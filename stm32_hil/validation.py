@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from .simulation import Simulation
 from .buses import BUS_IDS
+from .advanced import ADVANCED_IDS
 from .measurement import measure
 import numpy as np
 
@@ -62,6 +63,13 @@ def verify_reference(profile):
             m=measure(shot.time_axis,shot.traces["P1"])
             expect(f"Impulsion {angle}°",m is not None and m.duty_pct is not None and abs(m.duty_pct-(5+angle/36))<.15,"PWM de référence 50 Hz")
         expect("Fréquence servo",m is not None and m.frequency_hz is not None and abs(m.frequency_hz-50)<.1,"50 Hz")
+    elif profile.id in ADVANCED_IDS:
+        values={"TP13":(10,50,100),"TP14":(0,90,180),"TP15":(50,),"TP16":(37,)}[profile.id]
+        for value in values:
+            sim.set_value(value);r=sim.run_bus()
+            expect(f"Scénario nominal {value}",r.status=="PASS",r.summary)
+        r=sim.run_bus(fault=True)
+        expect("Défaut injecté détecté",r.status=="FAIL",r.summary)
     elif profile.id in BUS_IDS:
         secondary=2.5 if profile.id=="TP09" else 42
         if profile.id=="TP11":

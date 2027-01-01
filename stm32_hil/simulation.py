@@ -8,6 +8,7 @@ from .profiles import Profile
 from .motor import Motor
 from .plants import RC,Thermal
 from .buses import BUS_IDS,dma_campaign,uart_campaign,i2c_campaign,spi_campaign
+from .advanced import SCENARIO_IDS, ultrasonic, servo_campaign, pid_campaign, rtos_campaign
 from .actuators import Servo, ENCODER_PPR, encoder_count, encoder_levels, servo_pulse, servo_frame, SERVO_PERIOD
 
 class State(str, Enum):
@@ -125,12 +126,13 @@ class Simulation:
             self.thermal_history[0]=(0.,self.value,self.thermal.temperature,self.thermal.ambient,self.thermal.sensor_v,False,self.thermal.adc)
 
     def run_bus(self,secondary=0,fault=False):
-        if self.state!=State.RUNNING or self.profile.id not in BUS_IDS:
+        if self.state!=State.RUNNING or self.profile.id not in SCENARIO_IDS:
             raise RuntimeError("Scénario disponible en simulation RUNNING uniquement")
         if self.profile.id=="TP09": result=dma_campaign(self.value,secondary,fault)
         elif self.profile.id=="TP10": result=uart_campaign(self.value,fault)
         elif self.profile.id=="TP11": result=i2c_campaign(self.value,fault)
-        else: result=spi_campaign(self.value,secondary,self.spi_memory,fault)
+        elif self.profile.id=="TP12": result=spi_campaign(self.value,secondary,self.spi_memory,fault)
+        else: result={"TP13":ultrasonic,"TP14":servo_campaign,"TP15":pid_campaign,"TP16":rtos_campaign}[self.profile.id](self.value,fault)
         self.bus_result=result
         return result
 
@@ -231,7 +233,7 @@ class Simulation:
         return Snapshot(self.t,traces,x[keep],m if live else {},self.state)
 
     def snapshot(self,window_s=None,rate_hz=20000) -> Snapshot:
-        if self.profile.id in BUS_IDS:
+        if self.profile.id in SCENARIO_IDS:
             result=self.bus_result
             if self.state==State.RUNNING and result is not None:
                 return Snapshot(self.t,result.traces,result.times,result.measurements,self.state)

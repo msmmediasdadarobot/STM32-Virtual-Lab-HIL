@@ -1,4 +1,4 @@
-# État de développement — application PC 0.29.0
+# État de développement — application PC 0.30.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -39,7 +39,8 @@
 | L2 — moteur DC dynamique moyenné | v0.26.0 : simulation TP06, vitesse, courant, charge, courbe et CSV ; recette visuelle macOS conforme (1061,03 tr/min et 0,778 A sous 20 mN·m) ; aucun accès matériel |
 | L2 — encodeur et servomoteur virtuels | v0.27.0 : encodeur A/B sur TP06 et atelier complémentaire TP06S, simulation uniquement ; recettes visuelles macOS conformes |
 | L2 — RC et thermostat virtuels | v0.28.0 : TP07R et TP07T, dynamique et retour ADC avec thermostat de référence, simulation seulement ; thermostat à 45 °C et régime final RC 0,20 V observés sur macOS, transitoire RC à confirmer |
-| L2 — TP09–TP12, DMA et bus virtuels | v0.29.0 : modèles déterministes, transactions, traces, export et injection de défauts ; simulation uniquement, recette macOS à réaliser |
-| L2 et suivants — TP13–TP16, distribution | À développer |
+| L2 — TP09–TP12, DMA et bus virtuels | v0.29.0 : modèles déterministes, transactions, traces, export et injection de défauts ; simulation uniquement, TP11 nominal et NACK à l’adresse confirmés visuellement sur macOS ; TP09/10/12 à confirmer sur macOS |
+| L2 — TP13–TP16 | v0.30.0 : ultrason, décodage servo, PID thermique, ordonnanceur pédagogique ; 16 TP principaux et 3 ateliers en simulation. Recette macOS à réaliser. |
+| L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

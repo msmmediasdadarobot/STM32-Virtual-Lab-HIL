@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.29.0 : acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.30.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
 
 ## Démarrage
 
@@ -37,6 +37,12 @@ Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la
 | 10 | UART : écho |
 | 11 | I²C : capteur de température |
 | 12 | SPI : mémoire virtuelle |
+| 13 | Ultrason : télémétrie |
+| 14 | PWM : décodage servo |
+| 15 | PID : régulation thermique |
+| 16 | FreeRTOS : modèle d’ordonnancement |
+
+[Guide TP13–TP16](docs/tp_avances.md) · [Contrôle qualité 0.30](reports/controle_qualite_0.30.md). Les TP avancés sont des modèles logiciels, sans exécution du code DUT ni du noyau FreeRTOS.
 
 [Guide des TP09–TP12](docs/communications_virtuelles.md) · [Contrôle qualité 0.29](reports/controle_qualite_0.29.md). Ces quatre TP fonctionnent exclusivement en simulation ; les chronogrammes sont idéaux, sans accès aux bus physiques.
 
