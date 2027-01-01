@@ -97,14 +97,14 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
         report["roundtrip_ms"]={k:round(v,3) for k,v in (("min",min(times)),("mean",mean(times)),("max",max(times)))}
     return report
 
-def led_test(port, *, count=3, serial_factory=None, delay=.8):
+def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0):
     """Fixed onboard LD2 test, HIL isolated. No arbitrary channel command."""
-    if type(count) is not int or not 1<=count<=5 or not .6<=delay<=2:
+    if type(count) is not int or not 1<=count<=5 or not .6<=delay<=2 or not 0<timeout<=10:
         raise ValueError("Paramètres de test LED hors limites")
     if serial_factory is None:
         from serial import Serial
         serial_factory=Serial
-    report={"requested":count,"completed":0,"hil":None,"pulses":[],"error":None,"stop_ack":False}
+    report={"requested":count,"completed":0,"hil":None,"pulses":[],"error":None,"stop_ack":False,"hello_attempts":0}
     seq=0;previous=None
     def exchange(link,kind,payload=None):
         nonlocal seq,previous
@@ -112,7 +112,7 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8):
         frame=Frame.json(kind,seq,payload,flags=1) if payload is not None else Frame(kind,seq,flags=1)
         raw=frame.encode()
         if link.write(raw)!=len(raw):raise ProtocolError("Écriture partielle")
-        codec=Decoder();deadline=time.monotonic()+2
+        codec=Decoder();deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             first=link.read(1)
             if not first:continue
@@ -138,15 +138,28 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8):
             raise ProtocolError("Firmware LED v0.5 requis, HIL inactive et isolée")
     try:
         with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
-            link.reset_input_buffer()
-            caps=exchange(link,Kind.HELLO,{"version":1});verify_caps(caps);report["hil"]=caps
+            # Allow the ST-LINK VCP to settle. Retry only the initial read-only
+            # HELLO on timeout; never replay SET after any failed response.
+            time.sleep(.2)
+            hello={"client":"STM32 Virtual Lab HIL","version":1}
+            for attempt in range(1,4):
+                report["hello_attempts"]=attempt
+                link.reset_input_buffer()
+                try:
+                    caps=exchange(link,Kind.HELLO,hello)
+                    break
+                except TimeoutError:
+                    if attempt==3:raise
+                    previous=None
+                    time.sleep(.2)
+            verify_caps(caps);report["hil"]=caps
             try:
                 for i in range(count):
                     ack=exchange(link,Kind.SET,{"diagnostic":"led_pulse","isolated":True})
                     if ack.get("led_raw")!=1 or ack.get("duration_ms")!=500:
                         raise ProtocolError("Lecture PA5 non conforme")
                     time.sleep(delay)
-                    verify_caps(exchange(link,Kind.HELLO,{"version":1}))
+                    verify_caps(exchange(link,Kind.HELLO,hello))
                     report["pulses"].append({"index":i+1,"led_raw":1,"auto_released":True})
                     report["completed"]=i+1
                     if i+1<count:time.sleep(.3)

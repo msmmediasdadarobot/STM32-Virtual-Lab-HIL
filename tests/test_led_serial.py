@@ -44,3 +44,45 @@ def test_led_timeout_fails_safe(monkeypatch):
 
 def test_led_cli_confirmation():
     with pytest.raises(SystemExit):run(["--led-test","--port","mock"])
+
+def test_led_initial_hello_retry_only(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    class Delayed(MockLed):
+        first=True
+        def write(self,raw):
+            f=Frame.decode(raw[:-1])
+            if self.first:
+                self.first=False
+                assert f.kind==Kind.HELLO
+                self.writes.append(f.kind)
+                return len(raw)
+            return super().write(raw)
+    MockLed.writes.clear()
+    r=led_test("mock",serial_factory=Delayed,timeout=.005)
+    assert r["hello_attempts"]==2 and r["completed"]==3 and r["error"] is None
+    assert MockLed.writes[:2]==[Kind.HELLO,Kind.HELLO]
+    assert MockLed.writes.count(Kind.SET)==3
+
+def test_led_no_set_retry(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    class SilentSet(MockLed):
+        def write(self,raw):
+            f=Frame.decode(raw[:-1])
+            if f.kind==Kind.SET:
+                self.writes.append(f.kind);self.seq+=1;self.active=True
+                return len(raw)
+            return super().write(raw)
+    MockLed.writes.clear()
+    r=led_test("mock",serial_factory=SilentSet,timeout=.005)
+    assert r["completed"]==0 and r["stop_ack"] and r["error"]
+    assert MockLed.writes.count(Kind.SET)==1 and MockLed.writes[-1]==Kind.STOP
+
+def test_led_no_hello_never_activates(monkeypatch):
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    class Silent(MockLed):
+        def write(self,raw):
+            f=Frame.decode(raw[:-1]);self.writes.append(f.kind);return len(raw)
+    MockLed.writes.clear()
+    r=led_test("mock",serial_factory=Silent,timeout=.005)
+    assert r["hello_attempts"]==3 and r["completed"]==0 and r["error"]
+    assert MockLed.writes==[Kind.HELLO]*3

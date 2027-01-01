@@ -20,3 +20,10 @@ SET JSON canonique `{"diagnostic":"led_pulse","isolated":true}` ; durée non mod
 
 ## Références
 ST UM1724, §7.6 et tableau 23, NUCLEO-L476RG : LD2 sur D13/PA5, niveau haut actif. RM0351, GPIO MODER, BSRR, IDR.
+
+## Diagnostic de la connexion
+Si le test s'arrête à HELLO avec completed=0, aucune impulsion n'a été demandée. Déconnecter CubeProgrammer, remettre la HIL seule sous tension et vérifier d'abord la version :
+```bash
+python -m stm32_hil.diagnostics --port /dev/cu.usbmodem1203
+```
+La réponse doit identifier 0.5.0-led-pulse, diagnostic_led=PA5 et physical_outputs=false. Le client LED attend l'établissement du VCP et retente uniquement le premier HELLO, jusqu'à trois fois. Le champ hello_attempts indique le nombre de tentatives. Aucun SET n'est rejoué. En l'absence de réponse, vérifier le téléversement et le démarrage du firmware ; ne pas connecter la DUT.

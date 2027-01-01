@@ -27,3 +27,9 @@ SHA256 binaire : 63c4e3070694a6ed6543c9d924e14b7cd7589df51195c775ef86ea857f71b02
 - Le client n'effectue pas de retry. Il tente STOP en cas d'échec. Le firmware refuse un nouveau SET pendant une impulsion, mais ne mémorise pas les séquences après expiration ; un doublon retardé pourrait déclencher une nouvelle impulsion limitée. Ce protocole de diagnostic ne doit pas être utilisé comme contrôleur universel.
 - Les tâches ADC, DAC, PWM, acquisition DMA, shield et recette V01–V05 restent à développer et à qualifier. Pas de code DUT fourni ni imposé.
 - Contrôle de développement distinct, non certification par un organisme tiers.
+
+## Complément — timeout de connexion initiale
+
+L'opérateur a communiqué un résultat de test LED avec completed=0, hil=null, error="Aucune réponse à HELLO", stop_ack=false. Le port ST-LINK reste visible. Aucune commande SET n'a été envoyée : le test s'est arrêté avant l'identification. La version effectivement exécutée sur la carte n'est donc pas confirmée par ce résultat.
+
+Le client PC attend désormais 200 ms après ouverture et effectue jusqu'à trois tentatives HELLO initiales en cas de timeout, avec la charge utile utilisée lors de la recette précédente. Les commandes actives SET ne sont jamais rejouées automatiquement ; STOP reste tenté après un échec d'une commande active. Trois tests ajoutés couvrent le premier HELLO perdu, trois HELLO sans réponse et un SET sans réponse. 27/27 tests ciblés protocole/diagnostic/série réussis ; la suite graphique complète n'a pas été réexécutée dans ce nouvel environnement. Firmware HEX inchangé. L'essai matériel LED reste à effectuer, et la cause du timeout n'est pas établie.
