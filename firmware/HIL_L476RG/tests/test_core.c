@@ -1,0 +1,25 @@
+#include "hil_protocol.h"
+#include "hil_safe.h"
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+static void disable(void *p){(*(unsigned*)p)++;}
+int main(void){
+ assert(hil_crc16((const uint8_t*)"123456789",9)==0x29b1);
+ uint8_t bytes[HIL_ENCODED_MAX+1];hil_frame_t f={0},g;
+ f.type=HIL_HELLO;f.seq=9;f.time_us=123456789;f.flags=1;f.len=HIL_MAX_PAYLOAD;
+ for(unsigned i=0;i<f.len;i++)f.data[i]=(uint8_t)i;
+ size_t n=hil_encode(&f,bytes,sizeof bytes);assert(n&&bytes[n-1]==0);
+ assert(hil_decode(bytes,n-1,&g));assert(g.seq==f.seq&&g.time_us==f.time_us&&g.len==f.len);
+ assert(!memcmp(f.data,g.data,f.len));bytes[3]^=1;assert(!hil_decode(bytes,n-1,&g));
+ hil_safe_t s;unsigned disabled=0;hil_init(&s,disable,&disabled);assert(s.state==HIL_SAFE&&disabled==1);
+ f.len=0;assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
+ f.type=HIL_ARM;assert(hil_dispatch(&s,&f,100,&g)&&g.type==HIL_NACK&&disabled==2);
+ f.type=HIL_STOP;assert(hil_dispatch(&s,&f,200,&g)&&g.type==HIL_ACK&&disabled==3);
+ s.have_session=true;s.last_seen_us=200;hil_tick(&s,1000200);
+ assert(s.state==HIL_FAULT&&disabled==4);assert(hil_dispatch(&s,&f,1000300,&g)&&s.state==HIL_FAULT);
+ f.type=HIL_HELLO;n=hil_encode(&f,bytes,sizeof bytes);
+ for(size_t i=0;i<n-1;i++)assert(!hil_feed(&s,bytes[i],0,&g));
+ assert(hil_feed(&s,bytes[n-1],0,&g)&&g.type==HIL_CAPS);
+ puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
+}

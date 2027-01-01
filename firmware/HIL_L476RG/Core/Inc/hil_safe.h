@@ -1,0 +1,24 @@
+#ifndef HIL_SAFE_H
+#define HIL_SAFE_H
+#include "hil_protocol.h"
+/* L1 diagnostic core: deliberately no function enables or configures a pin. */
+typedef enum { HIL_BOOT,HIL_SAFE,HIL_FAULT } hil_state_t;
+typedef void (*hil_disable_fn)(void *context);
+typedef struct {
+ hil_state_t state;
+ hil_disable_fn disable;
+ void *context;
+ uint64_t last_seen_us;
+ uint32_t next_seq;
+ bool have_session;
+ uint8_t rx[HIL_ENCODED_MAX];
+ size_t rx_len;
+ bool drop;
+ uint32_t errors;
+} hil_safe_t;
+void hil_init(hil_safe_t *s,hil_disable_fn disable,void *context);
+void hil_fault(hil_safe_t *s);
+void hil_tick(hil_safe_t *s,uint64_t now);
+bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *out);
+bool hil_feed(hil_safe_t *s,uint8_t byte,uint64_t now,hil_frame_t *out);
+#endif

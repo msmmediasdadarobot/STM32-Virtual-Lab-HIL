@@ -1,0 +1,57 @@
+"""Repeatable software-only verification of the built-in DUT reference models."""
+from dataclasses import dataclass
+from .simulation import Simulation
+from .measurement import measure
+import numpy as np
+
+@dataclass(frozen=True)
+class Check:
+    label: str
+    ok: bool
+    detail: str
+
+def verify_reference(profile):
+    sim=Simulation(profile)
+    sim.arm(); sim.start()
+    result=[]
+    def expect(label, cond, detail):
+        result.append(Check(label,bool(cond),detail))
+    def step(seconds):
+        for _ in range(int(seconds*10)):
+            sim.advance(.1)
+    if profile.id in ("TP01","TP04","TP05"):
+        vals=[1] if profile.id=="TP01" else ([1000] if profile.id=="TP04" else [100,500,1000])
+        for f in vals:
+            sim.set_value(f); step(3)
+            shot=sim.snapshot(window_s=min(5, max(.1, 3/f)),rate_hz=40000)
+            m=measure(shot.time_axis,next(iter(shot.traces.values())))
+            actual=m.frequency_hz if m else None
+            tol=.05 if f==1 else (.01 if profile.id=="TP04" else .02)
+            expect(f"Fréquence {f} Hz",actual is not None and abs(actual-f)<=f*tol,
+                   f"{actual:.3f} Hz" if actual is not None else "fronts insuffisants")
+    elif profile.id=="TP02":
+        for v in [1,0]*5:
+            sim.set_value(v); sim.advance(.1); shot=sim.snapshot()
+            expect(f"Bouton {v}",shot.traces["D1"][-1]==3.3*v,f"LED={shot.traces['D1'][-1]:.1f} V")
+    elif profile.id=="TP03":
+        for _ in range(20):
+            sim.set_value(1); sim.advance(.1); sim.set_value(0); sim.advance(.1)
+        expect("20 fronts",sim.snapshot().measurements["Fronts traités"][0]==20,
+               "Compteur de fronts du modèle (non mesure matérielle)")
+    elif profile.id=="TP06":
+        for v in [.5,1.5,2.5]:
+            sim.set_value(v); step(1)
+            shot=sim.snapshot(.02,80000); m=measure(shot.time_axis,shot.traces["P1"])
+            observed=m.duty_pct if m else None
+            expect(f"PWM à {v} V",observed is not None and abs(observed-100*v/3.3)<=3,
+                   f"{observed:.2f} %" if observed is not None else "sans fronts")
+    elif profile.id=="TP07":
+        for v in [.3,1.5,2.8]:
+            sim.set_value(v); step(1); actual=sim.snapshot().measurements["Tension reconstruite"][0]
+            expect(f"ADC {v} V",abs(actual-v)<=.06,f"{actual:.4f} V")
+    elif profile.id=="TP08":
+        for v in [.5,1.5,2.5]:
+            sim.set_value(v); step(1); actual=sim.snapshot().measurements["DAC DUT simulé"][0]
+            expect(f"DAC {v} V",abs(actual-v)<=.06,f"{actual:.4f} V")
+    sim.stop()
+    return result

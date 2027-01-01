@@ -1,1 +1,56 @@
-# STM32-Virtual-Lab-HIL
+# STM32 Virtual Lab HIL
+
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.1.0 : simulation locale et diagnostic série.
+
+## Démarrage
+
+Python 3.11 à 3.14, environnement graphique de bureau. Sous macOS/Linux :
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[test]"
+python -m stm32_hil
+```
+
+Sous Windows PowerShell :
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\.venv\Scripts\python.exe -m stm32_hil
+```
+
+Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la consigne ou le bouton, lire les signaux et mesures, lancer la vérification de référence et exporter les données CSV. STOP termine l'expérience.
+
+| TP | Expérience |
+|---|---|
+| 01 | GPIO : LED clignotante |
+| 02 | GPIO : bouton et LED |
+| 03 | EXTI : réponse à un front |
+| 04 | Timer : signal périodique |
+| 05 | Input capture : fréquence |
+| 06 | PWM : moteur virtuel |
+| 07 | ADC : conversion |
+| 08 | DAC : génération analogique |
+
+La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel est limité à la découverte et au diagnostic HELLO/CAPS. Aucun câblage ni commande de sortie n'est autorisé sur ce MVP.
+
+## Tests reproductibles
+
+```bash
+python -m pytest -q
+sh scripts/test_firmware_host.sh
+```
+
+Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
+
+## Documentation
+
+- [Cahier des charges contractuel](Cahier_des_charges_STM32_Virtual_Lab_HIL.docx)
+- [Architecture et périmètre](docs/architecture.md)
+- [Protocole PC–HIL](docs/protocol.md)
+- [Brochage de conception](hardware/pinout.json)
+- [Intégration du noyau firmware](firmware/HIL_L476RG/README.md)
+- [État du projet](PROJECT_STATUS.md)
+- [Rapport de contrôle qualité L0/L1](reports/controle_qualite_L0_L1.md)

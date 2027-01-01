@@ -1,0 +1,142 @@
+"""Deterministic *reference DUT* simulation. No MCU instruction emulation."""
+from dataclasses import dataclass
+from enum import Enum
+import math
+import numpy as np
+from .profiles import Profile
+
+class State(str, Enum):
+    SAFE="SAFE"; CONFIGURED="CONFIGURED"; ARMED="ARMED"; RUNNING="RUNNING"; FAULT="FAULT"
+
+@dataclass(frozen=True)
+class Snapshot:
+    time_s: float
+    traces: dict[str,np.ndarray]
+    time_axis: np.ndarray
+    measurements: dict[str,tuple[float,str]]
+    state: State
+
+class Simulation:
+    """Session with explicit state transitions, ideal ADC/DAC and bounded stimulus."""
+    def __init__(self, profile: Profile):
+        self.state = State.SAFE
+        self.configure(profile)
+
+    def configure(self, profile: Profile):
+        if self.state not in (State.SAFE, State.CONFIGURED):
+            raise RuntimeError("Arrêter avant de configurer")
+        self.profile=profile
+        self.value=profile.default
+        self.t=0.0
+        self.generator="DC"
+        self.generator_hz=1.
+        self._pulses=[]
+        self._timeline=[(0.0,float(self.value))]
+        self.state=State.CONFIGURED
+
+    def arm(self):
+        if self.state != State.CONFIGURED:
+            raise RuntimeError("Configuration requise")
+        self.state=State.ARMED
+
+    def start(self):
+        if self.state != State.ARMED:
+            raise RuntimeError("Armement requis")
+        self.state=State.RUNNING
+
+    def stop(self):
+        self.state=State.SAFE
+
+    def set_value(self,value):
+        if self.state == State.FAULT:
+            raise RuntimeError("Session en défaut")
+        v=self.profile.validate_value(value)
+        if self.profile.id=="TP03" and self.value==0 and v==1 and self.state==State.RUNNING:
+            self._pulses.append(self.t+0.002)
+            self._pulses=self._pulses[-2000:]
+        self.value=v
+        if self._timeline[-1][0]==self.t:
+            self._timeline[-1]=(self.t,v)
+        else:
+            self._timeline.append((self.t,v))
+            self._timeline=self._timeline[-2000:]
+
+    def set_generator(self, waveform: str, hz: float):
+        if self.profile.id not in ("TP06","TP07"):
+            raise ValueError("Générateur analogique indisponible pour ce TP")
+        if waveform not in ("DC","Sinus","Triangle","Carré") or not math.isfinite(hz) or not .1<=hz<=20:
+            raise ValueError("Paramètre générateur invalide")
+        self.generator=waveform
+        self.generator_hz=hz
+
+    def advance(self,dt):
+        if not math.isfinite(dt) or not 0<=dt<=1:
+            raise ValueError("Pas de simulation invalide")
+        if self.state==State.RUNNING:
+            self.t+=dt
+
+    def _values(self,x):
+        times,values=zip(*self._timeline)
+        i=np.searchsorted(times,x,side="right")-1
+        return np.asarray(values)[np.maximum(i,0)]
+
+    def _analog(self,x):
+        v=self._values(x)
+        phase=x*self.generator_hz
+        if self.generator=="Sinus":
+            shape=np.sin(2*np.pi*phase)
+        elif self.generator=="Triangle":
+            shape=4*np.abs((phase+.25)%1-.5)-1
+        elif self.generator=="Carré":
+            shape=np.where(phase%1<.5,1.,-1.)
+        else:
+            shape=np.zeros_like(x)
+        return np.clip(v+0.2*shape,.2,3.0)
+
+    def snapshot(self,window_s=None,rate_hz=20000) -> Snapshot:
+        if window_s is None:
+            window_s = .02 if self.profile.id in ("TP04","TP05","TP06") else 2.0
+        if not .001<=window_s<=5 or not 100<=rate_hz<=100000:
+            raise ValueError("Fenêtre ou débit non supporté")
+        n=min(20000,max(2,round(window_s*rate_hz)+1))
+        x=np.linspace(max(0,self.t-window_s),max(self.t,1/rate_hz),n)
+        x=x[x<=max(self.t,1/rate_hz)]
+        v=self._values(x)
+        live=self.state in (State.ARMED,State.RUNNING)
+        traces={}; measurements={}
+        state=self.profile.id
+        if state=="TP01":
+            traces["D1"]=3.3*((x*v)%1<.5)
+            measurements={"Fréquence de référence":(self.value,"Hz"),"Duty de référence":(50,"%")}
+        elif state=="TP02":
+            traces={"G1":v*3.3,"D1":v*3.3}
+            measurements={"LED":(self.value,"état")}
+        elif state=="TP03":
+            pulse=np.zeros_like(x)
+            for start in self._pulses:
+                pulse=np.maximum(pulse,((x>=start)&(x<start+.05))*3.3)
+            traces={"G1":v*3.3,"P1":pulse}
+            measurements={"Fronts traités":(float(len(self._pulses)),""),"Délai modèle":(2.0,"ms")}
+        elif state in ("TP04","TP05"):
+            key="P1" if state=="TP04" else "G3"
+            traces[key]=3.3*((x*v)%1<.5)
+            measurements={"Fréquence de référence":(self.value,"Hz"),"Période":(1000/self.value,"ms")}
+            if state=="TP05":
+                measurements["Estimation DUT simulée"]=(self.value,"Hz")
+        elif state=="TP06":
+            volt=self._analog(x)
+            traces={"S1":volt,"P1":3.3*((x*1000)%1<volt/3.3)}
+            duty=float(volt[-1]/3.3*100)
+            measurements={"PWM de référence":(1000,"Hz"),"Duty de référence":(duty,"%"),
+                          "Commande moteur":(duty,"%")}
+        elif state=="TP07":
+            volt=self._analog(x); traces={"S1":volt}
+            adc=round(float(volt[-1])*4095/3.3)
+            measurements={"ADC DUT simulé":(adc,"LSB"),"Tension reconstruite":(adc*3.3/4095,"V")}
+        elif state=="TP08":
+            traces={"A1":np.round(v*4095/3.3)*3.3/4095}
+            measurements={"DAC DUT simulé":(float(traces["A1"][-1]),"V")}
+        if not live:
+            traces={k: np.full_like(x,np.nan) for k in traces}
+            measurements={}
+        return Snapshot(self.t,traces,x,measurements,self.state)
