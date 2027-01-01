@@ -24,6 +24,7 @@ void hil_set_led_driver(hil_safe_t *s,hil_led_pulse_fn fn){s->led_pulse=fn;}
 void hil_set_pwm_driver(hil_safe_t *s,hil_pwm_fn fn){s->pwm=fn;}
 void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
 void hil_set_dac_driver(hil_safe_t *s,hil_dac_fn fn){s->dac=fn;}
+void hil_set_d1_reader(hil_safe_t *s,hil_d1_fn fn){s->d1=fn;}
 static size_t append_uint(uint8_t *dst,uint16_t v){
  uint8_t d[5];size_t n=0,k=0;do{d[n++]=(uint8_t)(48+v%10u);v/=10u;}while(v);
  while(n)dst[k++]=d[--n];
@@ -61,6 +62,9 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    if(s->dac){
     base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.8.0-dac\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_dac\":\"DAC1_CH1_ADC2_IN17\",\"lab_outputs_enabled\":false";
    }
+   if(s->d1){
+    base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.9.0-d1-input\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
    bool requested=exact_payload(in,query);
    if(requested){
@@ -76,6 +80,11 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
     }else{
      const char *e=",\"adc_error\":\"ADC_NOT_READY\"";size_t k=strlen(e);memcpy(out->data+n,e,k);n+=k;
     }
+   }
+   if(s->d1&&exact_payload(in,"{\"diagnostic\":\"d1_input\"}")){
+    uint8_t bits=s->d1();
+    const char *a=",\"d1_raw\":";size_t k=strlen(a);memcpy(out->data+n,a,k);n+=k;out->data[n++]=(bits&1u)?'1':'0';
+    const char *b=",\"b1_raw\":";k=strlen(b);memcpy(out->data+n,b,k);n+=k;out->data[n++]=(bits&2u)?'1':'0';
    }
    out->data[n++]='}';out->type=HIL_CAPS;out->len=(uint16_t)n;return true;
   }

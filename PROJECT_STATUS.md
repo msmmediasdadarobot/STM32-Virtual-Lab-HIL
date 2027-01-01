@@ -1,4 +1,4 @@
-# État de développement — 0.8.0
+# État de développement — 0.9.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -15,7 +15,8 @@
 | L1 — sortie GPIO LD2/PA5 isolée | v0.5.0 : 3/3 ACK et IDR, STOP confirmé ; observation visuelle à confirmer |
 | L1 — PWM TIM2/PA5 isolé | v0.6.0 : 3/3 ACK, variation LED observée, STOP confirmé ; forme d’onde non mesurée |
 | L1 — ADC interne VREFINT | v0.7.0 : PASS 20/20 sur carte, VREF+ estimée 3,31568 V |
-| L1 — DAC interne / ADC2 | v0.8.0 : compilation, tests hôte et émulation PASS ; recette physique à réaliser |
+| L1 — DAC interne / ADC2 | v0.8.0 : PASS réel 3/3, erreur max 5 codes |
+| L1 — entrée D1 PC7 | v0.9.0 : firmware et pré-recette locale disponibles, test physique à réaliser |
 | L1 — firmware actif, validation sur cartes | À réaliser |
 | Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |

@@ -55,3 +55,6 @@ Firmware 0.7.0-adc, diagnostic_adc=ADC1_IN0_VREFINT, aucune sortie active. HELLO
 
 ## Extension DAC diagnostic 0.8
 Firmware 0.8.0-dac ; diagnostic_dac=DAC1_CH1_ADC2_IN17, physical_outputs=false et lab_outputs_enabled=false. SET canonique : `{"diagnostic":"dac_loopback","dac_code":1024,"isolated":true}` (1024, 2048, 3072 uniquement). ACK contient le code envoyé, adc_raw (ADC2, 12 bits) et dac_disabled=true après la désactivation du DAC. Toute autre activation, dont ARM, est refusée. Aucun SET rejoué automatiquement. STOP reste tenté après erreur.
+
+## Extension entrée D1 pré-recette 0.9
+Firmware 0.9.0-d1-input, diagnostic_d1=PC7, diagnostic_gpio=PC13. HELLO canonique `{"diagnostic":"d1_input"}` renvoie CAPS avec d1_raw et b1_raw (0 ou 1), issus d'une lecture unique de GPIOC_IDR. Horodatage de l'en-tête exprimé en µs (résolution nominale 1 ms). Aucune sortie de laboratoire ; SET/ARM refusés. Le diagnostic PC compare les échantillons D1 à B1 pour la pré-recette locale.

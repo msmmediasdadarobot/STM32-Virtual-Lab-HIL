@@ -9,7 +9,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import UC_ARM_REG_SP
 from stm32_hil.protocol import Frame,Kind,Decoder
 
-def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False,dac=False):
+def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False,dac=False,d1=False):
     b=Path(image).read_bytes()
     sp,pc=struct.unpack_from("<II",b)
     assert sp==0x20018000 and pc&1 and 0x08000000<=pc<0x08000000+len(b)
@@ -64,7 +64,7 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False,dac=False
             put(address,1500);put(0x50040008,get(0x50040008)&~4)
         elif address==0x48000810:
             assert levels,"Unexpected PC13 read"
-            put(address,levels.popleft()<<13)
+            v=levels.popleft();put(address,(((v&1)<<7)|(((v>>1)&1)<<13)) if d1 else v<<13)
         elif address==0x40004424 and queue:
             put(address,queue.popleft())
     def write(uc,access,address,size,value,user):
@@ -99,7 +99,8 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False,dac=False
     allowed={0x48000000,0x48000004,0x4800000c,0x48000020}
     if gpio_levels is not None:
         allowed|={0x48000800,0x4800080c}
-        assert get(0x48000800)==(0xffffffff&~(3<<26)) and not levels
+        assert get(0x48000800)==(0xffffffff&~((3<<26)|((3<<14) if d1 else 0))) and not levels
+        if d1:assert get(0x4800080c)&((3<<14)|(3<<26))==0
     if led:allowed.add(0x48000018)
     assert set(writes)<=allowed
     actual=get(0x48000000)
@@ -107,6 +108,16 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False,dac=False
     return decoded
 
 if __name__=="__main__":
+    if len(sys.argv)>2 and sys.argv[2]=="--d1":
+        req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
+        req.extend(Frame.json(Kind.HELLO,i,{"diagnostic":"d1_input"}).encode() for i in (2,3,4,5))
+        req.extend([Frame(Kind.ARM,6).encode(),Frame(Kind.STOP,7).encode()])
+        result=boot(sys.argv[1],req,[0,3,1,2],d1=True)
+        assert result[0].object()["firmware"]=="0.9.0-d1-input"
+        assert [(r.object()["d1_raw"],r.object()["b1_raw"]) for r in result[1:5]]==[(0,0),(1,1),(1,0),(0,1)]
+        assert result[-2].kind==Kind.NACK and result[-1].kind==Kind.ACK
+        print("PASS: Cortex-M4 PC7/PC13 input modes, paired IDR reads, ARM refused")
+        raise SystemExit(0)
     if len(sys.argv)>2 and sys.argv[2]=="--dac":
         req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
         req.extend(Frame.json(Kind.SET,i,{"diagnostic":"dac_loopback","dac_code":c,"isolated":True}).encode() for i,c in enumerate((1024,2048,3072),2))

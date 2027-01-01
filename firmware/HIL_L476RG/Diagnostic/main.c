@@ -13,6 +13,10 @@
 #define GPIOC_PUPDR REG32(GPIOC_BASE+0x0c)
 #define GPIOC_IDR REG32(GPIOC_BASE+0x10)
 static bool read_button(void){return (GPIOC_IDR&(1u<<13))!=0;}
+#ifdef HIL_D1_DIAGNOSTIC
+/* One IDR snapshot for both PC7 (D1) and PC13 (B1 reference). */
+static uint8_t read_d1(void){uint32_t r=GPIOC_IDR;return (uint8_t)(((r>>7)&1u)|(((r>>13)&1u)<<1));}
+#endif
 #endif
 #define USART2_BASE 0x40004400u
 #define RCC_CR REG32(RCC_BASE+0x00)
@@ -206,6 +210,11 @@ static bool initialize(void){
  GPIOC_MODER&=~(3u<<26);
  GPIOC_PUPDR&=~(3u<<26);
  hil_set_gpio_reader(&core,read_button);
+#ifdef HIL_D1_DIAGNOSTIC
+ GPIOC_MODER&=~(3u<<14);
+ GPIOC_PUPDR&=~(3u<<14);
+ hil_set_d1_reader(&core,read_d1);
+#endif
 #ifdef HIL_DAC_DIAGNOSTIC
  hil_set_dac_driver(&core,dac_loopback);
 #endif

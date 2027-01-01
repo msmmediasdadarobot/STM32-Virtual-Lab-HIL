@@ -9,6 +9,7 @@ typedef bool (*hil_led_pulse_fn)(void);
 typedef bool (*hil_pwm_fn)(uint8_t duty_pct);
 typedef bool (*hil_adc_fn)(uint16_t *raw,uint16_t *cal);
 typedef bool (*hil_dac_fn)(uint16_t code,uint16_t *raw);
+typedef uint8_t (*hil_d1_fn)(void);
 typedef struct {
  hil_state_t state;
  hil_disable_fn disable;
@@ -17,6 +18,7 @@ typedef struct {
  hil_pwm_fn pwm;
  hil_adc_fn adc;
  hil_dac_fn dac;
+ hil_d1_fn d1;
  uint32_t active_duration_us;
  bool led_active;
  uint64_t led_start_us;
@@ -35,6 +37,7 @@ void hil_set_led_driver(hil_safe_t *,hil_led_pulse_fn);
 void hil_set_pwm_driver(hil_safe_t *,hil_pwm_fn);
 void hil_set_adc_reader(hil_safe_t *,hil_adc_fn);
 void hil_set_dac_driver(hil_safe_t *,hil_dac_fn);
+void hil_set_d1_reader(hil_safe_t *,hil_d1_fn);
 void hil_fault(hil_safe_t *s);
 void hil_tick(hil_safe_t *s,uint64_t now);
 bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *out);

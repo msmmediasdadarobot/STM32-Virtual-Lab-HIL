@@ -12,6 +12,7 @@ static bool adc_bad(uint16_t *raw,uint16_t *cal){(void)raw;(void)cal;return fals
 static bool gpio(void){return true;}
 static bool dac_ok(uint16_t code,uint16_t *raw){*raw=code+2;return true;}
 static bool dac_bad(uint16_t code,uint16_t *raw){(void)code;(void)raw;return false;}
+static uint8_t d1_read(void){return 2;}
 int main(void){
  assert(hil_crc16((const uint8_t*)"123456789",9)==0x29b1);
  uint8_t bytes[HIL_ENCODED_MAX+1];hil_frame_t f={0},g;
@@ -61,5 +62,11 @@ int main(void){
  f.data[0]='x';assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_NACK);
  memcpy(f.data,da,f.len);hil_set_dac_driver(&s,dac_bad);
  assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT);
+ hil_init(&s,disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_d1_reader(&s,d1_read);
+ const char *di="{\"diagnostic\":\"d1_input\"}";
+ f.len=(uint16_t)strlen(di);memcpy(f.data,di,f.len);f.type=HIL_HELLO;
+ assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"d1_raw\":0")&&strstr((char*)g.data,"\"b1_raw\":1"));
+ f.type=HIL_SET;assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_NACK);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }

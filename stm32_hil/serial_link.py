@@ -24,7 +24,7 @@ def probe(port: str, timeout=2.0, serial_factory=None):
                     return obj
     raise TimeoutError("Aucune réponse CAPS compatible (liaison fermée).")
 
-def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False):
+def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False, d1=False):
     """Sequential read-only HELLO/CAPS checks on one connection; no automatic retries.
     The v1 CAPS transmitter counter is independent of the HELLO request counter.
     """
@@ -39,7 +39,8 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
     report={"requested":count,"attempted":0,"completed":0,"hil":None,
             "roundtrip_ms":None,"error":None}
     times=[]; previous_seq=None
-    if gpio and adc:raise ValueError("Un seul diagnostic à la fois")
+    if sum(map(bool,(gpio,adc,d1)))>1:raise ValueError("Un seul diagnostic à la fois")
+    if d1:report["d1"]={"pin":"PC7","reference_pin":"PC13","samples":[],"reference_samples":[],"time_us":[],"mismatches":0,"stable_transitions":0,"verdict":"INCONCLUSIF"}
     if adc:report["adc"]={"channel":"ADC1_IN0_VREFINT","raw":[],"calibration":None,"vref_plus_mv":[],"verdict":"INCONCLUSIF"}
     if gpio:report["gpio"]={"pin":"PC13","samples":[],"transitions":0,"stable_transitions":0,"verdict":"INCONCLUSIF"}
     try:
@@ -49,7 +50,7 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
             for n in range(1,count+1):
                 report["attempted"]=n
                 start=time.monotonic()
-                request={"diagnostic":"adc_vrefint"} if adc else ({"diagnostic":"gpio_input"} if gpio else {"client":"STM32 Virtual Lab HIL","version":1})
+                request={"diagnostic":"d1_input"} if d1 else ({"diagnostic":"adc_vrefint"} if adc else ({"diagnostic":"gpio_input"} if gpio else {"client":"STM32 Virtual Lab HIL","version":1}))
                 payload=Frame.json(Kind.HELLO,n,request,flags=1).encode()
                 if link.write(payload)!=len(payload):
                     raise ProtocolError("Écriture série partielle")
@@ -80,6 +81,16 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                     levels=report["gpio"]["samples"]
                     if levels and levels[-1]!=raw:report["gpio"]["transitions"]+=1
                     levels.append(raw)
+                if d1:
+                    raw=caps.pop("d1_raw",None);ref=caps.pop("b1_raw",None)
+                    if (caps.get("firmware")!="0.9.0-d1-input" or caps.get("diagnostic_d1")!="PC7"
+                        or caps.get("diagnostic_gpio")!="PC13" or caps.get("lab_outputs_enabled") is not False
+                        or type(raw) is not int or raw not in (0,1) or type(ref) is not int or ref not in (0,1)):
+                        raise ProtocolError("D1 : firmware ou échantillon invalide")
+                    d=report["d1"]
+                    if d["time_us"] and answer.time_us<d["time_us"][-1]:raise ProtocolError("Horloge HIL non monotone")
+                    d["samples"].append(raw);d["reference_samples"].append(ref);d["time_us"].append(answer.time_us)
+                    d["mismatches"]+=int(raw!=ref)
                 if adc:
                     raw=caps.pop("adc_raw",None);cal=caps.pop("vrefint_cal",None)
                     if (caps.get("firmware")!="0.7.0-adc" or caps.get("diagnostic_adc")!="ADC1_IN0_VREFINT"
@@ -105,6 +116,18 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
         report["gpio"]["stable_transitions"]=sum(a!=b for a,b in zip(valid_runs,valid_runs[1:]))
         if report["completed"]==count and report["error"] is None and report["gpio"]["stable_transitions"]>=2:
             report["gpio"]["verdict"]="PASS"
+    if d1:
+        from itertools import groupby
+        d=report["d1"]
+        def stable_edges(values):
+            runs=[level for level,group in groupby(values) if sum(1 for _ in group)>=3]
+            return sum(a!=b for a,b in zip(runs,runs[1:]))
+        d["stable_transitions"]=stable_edges(d["samples"])
+        d["reference_transitions"]=stable_edges(d["reference_samples"])
+        d["agreement_pct"]=round(100*(len(d["samples"])-d["mismatches"])/len(d["samples"]),2) if d["samples"] else None
+        if (report["completed"]==count and report["error"] is None and d["stable_transitions"]>=2
+            and d["reference_transitions"]>=2 and d["agreement_pct"]>=95):
+            d["verdict"]="PASS"
     if adc and report["adc"]["vref_plus_mv"]:
         a=report["adc"];v=a["vref_plus_mv"]
         a["summary_mv"]={"min":min(v),"mean":round(mean(v),2),"max":max(v),"span":round(max(v)-min(v),2)}

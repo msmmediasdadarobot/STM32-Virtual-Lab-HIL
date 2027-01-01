@@ -12,7 +12,8 @@ case "${HIL_GPIO_INPUT:-0}" in
  3) variant="-DHIL_GPIO_INPUT_DIAGNOSTIC -DHIL_PWM_DIAGNOSTIC" ;;
  4) variant="-DHIL_GPIO_INPUT_DIAGNOSTIC -DHIL_ADC_DIAGNOSTIC" ;;
  5) variant="-DHIL_GPIO_INPUT_DIAGNOSTIC -DHIL_DAC_DIAGNOSTIC" ;;
- *) echo "HIL_GPIO_INPUT must be 0, 1, 2, 3, 4 or 5" >&2; exit 1 ;;
+ 6) variant="-DHIL_GPIO_INPUT_DIAGNOSTIC -DHIL_D1_DIAGNOSTIC" ;;
+ *) echo "HIL_GPIO_INPUT must be 0, 1, 2, 3, 4, 5 or 6" >&2; exit 1 ;;
 esac
 "$ZIG" cc -target thumb-freestanding-eabi -mcpu=cortex_m4 -mfloat-abi=soft -Os \
  -ffreestanding -fno-builtin -fno-stack-protector -fdata-sections -ffunction-sections \
