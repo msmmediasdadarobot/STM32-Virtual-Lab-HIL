@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.4.0 : simulation locale et diagnostic série.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.5.0 : simulation locale et diagnostic série.
 
 ## Démarrage
 
@@ -44,6 +44,10 @@ Le firmware diagnostic compilé pour ARM est disponible : [image HEX](firmware/H
 
 Le [firmware GPIO d’entrée v0.4.0](firmware/HIL_L476RG/images/hil_gpio_input_v0.4.0.hex) permet de lire B1/PC13, sans activer les sorties de laboratoire. Suivre [le guide d’essai](docs/essai_gpio_hil.md).
 
+## Essai de sortie isolée LD2
+
+Le [firmware v0.5.0](firmware/HIL_L476RG/images/hil_led_pulse_v0.5.0.hex) permet trois impulsions temporisées sur LD2/PA5 ; [guide](docs/essai_led_hil.md). HIL seule obligatoire, PA5 est aussi disponible sur le connecteur : aucune DUT ni shield.
+
 ## Analyse en boîte noire
 
 Le code DUT appartient à l’étudiant. Importer les captures JSON via **Analyser capture JSON** ; les exemples nominaux et fautifs TP01 sont dans examples/. Les verdicts sur traces TP01–TP04 sont indépendants du modèle. Voir [format et critères](docs/blackbox.md).
@@ -64,6 +68,7 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Protocole PC–HIL](docs/protocol.md)
 - [Brochage de conception](hardware/pinout.json)
 - [Intégration du noyau firmware](firmware/HIL_L476RG/README.md)
+- [Contrôle qualité v0.5 et résultat GPIO réel](reports/controle_qualite_0.5.md)
 - [Contrôle qualité v0.4](reports/controle_qualite_0.4.md)
 - [Recette intermédiaire HIL physique](reports/recette_HIL_v0.3.0.md)
 - [Contrôle qualité de la livraison 0.3](reports/controle_qualite_0.3.md)

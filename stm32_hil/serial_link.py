@@ -96,3 +96,66 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
     if times:
         report["roundtrip_ms"]={k:round(v,3) for k,v in (("min",min(times)),("mean",mean(times)),("max",max(times)))}
     return report
+
+def led_test(port, *, count=3, serial_factory=None, delay=.8):
+    """Fixed onboard LD2 test, HIL isolated. No arbitrary channel command."""
+    if type(count) is not int or not 1<=count<=5 or not .6<=delay<=2:
+        raise ValueError("Paramètres de test LED hors limites")
+    if serial_factory is None:
+        from serial import Serial
+        serial_factory=Serial
+    report={"requested":count,"completed":0,"hil":None,"pulses":[],"error":None,"stop_ack":False}
+    seq=0;previous=None
+    def exchange(link,kind,payload=None):
+        nonlocal seq,previous
+        seq+=1
+        frame=Frame.json(kind,seq,payload,flags=1) if payload is not None else Frame(kind,seq,flags=1)
+        raw=frame.encode()
+        if link.write(raw)!=len(raw):raise ProtocolError("Écriture partielle")
+        codec=Decoder();deadline=time.monotonic()+2
+        while time.monotonic()<deadline:
+            first=link.read(1)
+            if not first:continue
+            pending=min(getattr(link,"in_waiting",0),1024)
+            frames=codec.feed(first+(link.read(pending) if pending else b""))
+            if codec.errors:raise ProtocolError("Trame corrompue")
+            if frames:
+                if len(frames)!=1 or frames[0].flags!=2 or codec.buffer:
+                    raise ProtocolError("Réponse inattendue")
+                f=frames[0]
+                if previous is not None and f.seq!=((previous+1)&0xffffffff):
+                    raise ProtocolError("Séquence CAPS/ACK discontinue")
+                previous=f.seq;obj=f.object()
+                if kind==Kind.HELLO and f.kind==Kind.CAPS:return obj
+                if f.kind==Kind.ACK and obj.get("seq")==seq and obj.get("code")=="OK":return obj
+                raise ProtocolError("Commande refusée ou réponse non corrélée")
+        raise TimeoutError("Aucune réponse à "+kind.name)
+    def verify_caps(c):
+        if (c.get("device")!="STM32-Virtual-Lab-HIL" or c.get("protocol")!=1
+            or c.get("firmware")!="0.5.0-led-pulse" or c.get("diagnostic_led")!="PA5"
+            or c.get("qualified") is not False or c.get("lab_outputs_enabled") is not False
+            or c.get("physical_outputs") is not False):
+            raise ProtocolError("Firmware LED v0.5 requis, HIL inactive et isolée")
+    try:
+        with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
+            link.reset_input_buffer()
+            caps=exchange(link,Kind.HELLO,{"version":1});verify_caps(caps);report["hil"]=caps
+            try:
+                for i in range(count):
+                    ack=exchange(link,Kind.SET,{"diagnostic":"led_pulse","isolated":True})
+                    if ack.get("led_raw")!=1 or ack.get("duration_ms")!=500:
+                        raise ProtocolError("Lecture PA5 non conforme")
+                    time.sleep(delay)
+                    verify_caps(exchange(link,Kind.HELLO,{"version":1}))
+                    report["pulses"].append({"index":i+1,"led_raw":1,"auto_released":True})
+                    report["completed"]=i+1
+                    if i+1<count:time.sleep(.3)
+            finally:
+                # STOP must still be attempted even if a response was missing.
+                # Drop prior seq expectation; STOP itself remains correlated by request seq.
+                previous=None
+                try:exchange(link,Kind.STOP);report["stop_ack"]=True
+                except (OSError,ValueError,TimeoutError) as exc:report["error"]=f"STOP non confirmé : {exc}"
+    except (OSError,ValueError,TimeoutError) as exc:
+        report["error"]=str(exc)+(f"; {report['error']}" if report["error"] else "")
+    return report

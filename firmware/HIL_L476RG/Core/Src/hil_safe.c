@@ -9,18 +9,26 @@ static void answer_payload(hil_frame_t *out,uint32_t seq,const char *suffix){
  while(n)out->data[offset++]=(uint8_t)digits[--n];
  size_t len=strlen(suffix);memcpy(out->data+offset,suffix,len);out->len=(uint16_t)(offset+len);
 }
-static void isolate(hil_safe_t *s){if(s->disable)s->disable(s->context);}
+static void isolate(hil_safe_t *s){if(s->disable)s->disable(s->context);s->led_active=false;}
+static bool exact_payload(const hil_frame_t *in,const char *p){
+ size_t n=strlen(p);if(in->len!=n)return false;
+ for(size_t i=0;i<n;i++)if(in->data[i]!=(uint8_t)p[i])return false;
+ return true;
+}
 void hil_init(hil_safe_t *s,hil_disable_fn fn,void *context){
  memset(s,0,sizeof(*s));s->state=HIL_BOOT;s->disable=fn;s->context=context;
  isolate(s);s->state=HIL_SAFE;
 }
 void hil_set_gpio_reader(hil_safe_t *s,hil_gpio_read_fn fn){s->gpio_read=fn;}
+void hil_set_led_driver(hil_safe_t *s,hil_led_pulse_fn fn){s->led_pulse=fn;}
 void hil_fault(hil_safe_t *s){isolate(s);s->state=HIL_FAULT;s->have_session=false;}
 void hil_tick(hil_safe_t *s,uint64_t now){
+ if(s->led_active&&(now<s->led_start_us||now-s->led_start_us>=500000u))isolate(s);
  if(s->have_session && (now<s->last_seen_us||now-s->last_seen_us>=1000000u))hil_fault(s);
 }
 bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *out){
  if(!s||!in||!out)return false;
+ hil_tick(s,now);
  memset(out,0,sizeof(*out));out->seq=++s->next_seq;out->time_us=now;out->flags=2;
  if(in->type==HIL_HELLO){
   /* CAPS frame contains only capabilities actually implemented. */
@@ -29,9 +37,13 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
   if(s->gpio_read){
    const char *query="{\"diagnostic\":\"gpio_input\"}";
    const char *base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.4.0-gpio-input\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\"";
+   if(s->led_pulse){
+    base=s->led_active?
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.5.0-led-pulse\",\"qualified\":false,\"channels\":[],\"physical_outputs\":true,\"diagnostic_gpio\":\"PC13\",\"diagnostic_led\":\"PA5\",\"lab_outputs_enabled\":false":
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.5.0-led-pulse\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_led\":\"PA5\",\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
-   bool requested=in->len==strlen(query);
-   for(size_t i=0;requested&&i<in->len;i++)if(in->data[i]!=(uint8_t)query[i])requested=false;
+   bool requested=exact_payload(in,query);
    if(requested){
     const char *field=",\"gpio_raw\":";
     size_t k=strlen(field);memcpy(out->data+n,field,k);n+=k;
@@ -49,7 +61,16 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
   s->have_session=false;out->type=HIL_ACK;
   answer_payload(out,in->seq,",\"code\":\"OK\"}");return true;
  }
- /* All physically active operations remain forbidden in L1. */
+ /* Whitelisted, fixed-duration onboard LED pulse. No general lab SET. */
+ if(in->type==HIL_SET&&s->led_pulse&&exact_payload(in,"{\"diagnostic\":\"led_pulse\",\"isolated\":true}")){
+  if(s->state!=HIL_SAFE||s->led_active){
+   out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;
+  }
+  s->led_start_us=now;s->led_active=true;
+  if(!s->led_pulse()){hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"HW_FAULT\"}");return true;}
+  out->type=HIL_ACK;answer_payload(out,in->seq,",\"code\":\"OK\",\"led_raw\":1,\"duration_ms\":500}");return true;
+ }
+ /* All lab physically active operations remain forbidden in L1. */
  isolate(s);out->type=HIL_NACK;
  answer_payload(out,in->seq,",\"code\":\"NOT_QUALIFIED\",\"detail\":\"Diagnostic only\"}");return true;
 }

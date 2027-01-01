@@ -43,3 +43,6 @@ EDGES : deux octets channel_id, level ; time_us indique le front. SAMPLES : form
 ## Extension GPIO diagnostic 0.4
 
 Sur HIL seule, HELLO avec JSON compact `{"diagnostic":"gpio_input"}` obtient CAPS standard enrichi de diagnostic_gpio=PC13 et gpio_raw=0 ou 1. Un HELLO ordinaire n’inclut pas gpio_raw. Aucune voie de laboratoire et aucune commande active ne sont autorisées ; la lecture est limitée au bouton B1. Les identifiants de trame et l’en-tête v1 sont inchangés.
+
+## Extension LED diagnostic 0.5
+Pour la HIL seule, SET avec JSON compact `{"diagnostic":"led_pulse","isolated":true}` demande une impulsion LD2/PA5 de durée fixe 500 ms. ACK corrélé contient led_raw=1 (lecture IDR) et duration_ms=500. Les autres commandes actives sont refusées, y compris ARM. CAPS déclare diagnostic_led=PA5, lab_outputs_enabled=false et physical_outputs=true durant l'impulsion. Le retour à l'état inactif est automatique par logiciel ou immédiat via STOP/FAULT. Ce canal local est également exposé sur le connecteur ; aucun matériel externe ne doit être raccordé.

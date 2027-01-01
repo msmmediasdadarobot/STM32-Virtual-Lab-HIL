@@ -192,7 +192,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.connect.clicked.connect(self.do_probe)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log("MVP 0.4.0 prêt. Mode réel limité à HELLO/CAPS.")
+        self.add_log("MVP 0.5.0 prêt. Mode réel limité à HELLO/CAPS.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")

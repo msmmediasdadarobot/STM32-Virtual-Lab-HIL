@@ -9,7 +9,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import UC_ARM_REG_SP
 from stm32_hil.protocol import Frame,Kind,Decoder
 
-def boot(image,requests,gpio_levels=None):
+def boot(image,requests,gpio_levels=None,led=False):
     b=Path(image).read_bytes()
     sp,pc=struct.unpack_from("<II",b)
     assert sp==0x20018000 and pc&1 and 0x08000000<=pc<0x08000000+len(b)
@@ -45,6 +45,9 @@ def boot(image,requests,gpio_levels=None):
     def write(uc,access,address,size,value,user):
         if 0x48000000<=address<0x48001000:
             writes.append(address)
+        if led and address==0x48000018:
+            if value&(1<<5):put(0x48000010,get(0x48000010)|(1<<5))
+            if value&(1<<21):put(0x48000010,get(0x48000010)&~(1<<5))
         if address==0x40004428:
             response.append(value&255)
             if not value&255:
@@ -59,12 +62,29 @@ def boot(image,requests,gpio_levels=None):
     if gpio_levels is not None:
         allowed|={0x48000800,0x4800080c}
         assert get(0x48000800)==(0xffffffff&~(3<<26)) and not levels
+    if led:allowed.add(0x48000018)
     assert set(writes)<=allowed
     actual=get(0x48000000)
     assert (actual & ~0xf0)==(original_moder & ~0xf0) and actual&0xf0==0xa0
     return decoded
 
 if __name__=="__main__":
+    if len(sys.argv)>2 and sys.argv[2]=="--led":
+        req=[Frame.json(Kind.HELLO,1,{"version":1}).encode(),
+             Frame.json(Kind.SET,2,{"diagnostic":"led_pulse","isolated":True}).encode(),
+             Frame.json(Kind.HELLO,3,{"version":1}).encode(),
+             Frame(Kind.STOP,4).encode(),
+             Frame.json(Kind.HELLO,5,{"version":1}).encode(),
+             Frame(Kind.ARM,6).encode()]
+        result=boot(sys.argv[1],req,[],led=True)
+        assert result[0].object()["physical_outputs"] is False
+        assert result[1].kind==Kind.ACK and result[1].object()["led_raw"]==1
+        assert result[2].object()["physical_outputs"] is True
+        assert result[3].kind==Kind.ACK
+        assert result[4].object()["physical_outputs"] is False
+        assert result[5].kind==Kind.NACK
+        print("PASS: actual Cortex-M4 GPIO register writes PA5, IDR readback mocked, STOP releases PA5, ARM refused")
+        raise SystemExit(0)
     if len(sys.argv)>2 and sys.argv[2]=="--gpio":
         req=[Frame.json(Kind.HELLO,i,{"diagnostic":"gpio_input"},flags=1).encode() for i in range(1,4)]
         req.extend([Frame(Kind.ARM,4).encode(),Frame(Kind.STOP,5).encode()])

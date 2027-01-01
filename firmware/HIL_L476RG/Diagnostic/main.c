@@ -25,6 +25,8 @@ static bool read_button(void){return (GPIOC_IDR&(1u<<13))!=0;}
 #define GPIOA_MODER REG32(GPIOA_BASE+0x00)
 #define GPIOA_OTYPER REG32(GPIOA_BASE+0x04)
 #define GPIOA_PUPDR REG32(GPIOA_BASE+0x0c)
+#define GPIOA_IDR REG32(GPIOA_BASE+0x10)
+#define GPIOA_BSRR REG32(GPIOA_BASE+0x18)
 #define GPIOA_AFRL REG32(GPIOA_BASE+0x20)
 #define USART_CR1 REG32(USART2_BASE+0x00)
 #define USART_CR2 REG32(USART2_BASE+0x04)
@@ -48,7 +50,25 @@ static uint64_t elapsed_ms;
 void SysTick_Handler(void){ticks++;}
 /* No OE or active driver exists in this image. Physical isolation must come
    from keeping the DUT/shield disconnected during this diagnostic. */
-static void isolate(void *unused){(void)unused;}
+#ifdef HIL_LED_PULSE_DIAGNOSTIC
+static bool led_live;
+static bool led_pulse(void){
+ GPIOA_OTYPER&=~(1u<<5);
+ GPIOA_PUPDR&=~(3u<<10);
+ GPIOA_BSRR=1u<<5;
+ GPIOA_MODER=(GPIOA_MODER&~(3u<<10))|(1u<<10);
+ led_live=true;
+ /* Allow readback to propagate; input register, not output latch. */
+ for(unsigned i=0;i<32;i++)if(GPIOA_IDR&(1u<<5))return true;
+ return false;
+}
+#endif
+static void isolate(void *unused){
+ (void)unused;
+#ifdef HIL_LED_PULSE_DIAGNOSTIC
+ if(led_live){GPIOA_MODER|=3u<<10;GPIOA_BSRR=1u<<21;led_live=false;}
+#endif
+}
 static bool wait_mask(volatile uint32_t *reg,uint32_t mask,uint32_t value){
  for(uint32_t i=0;i<1000000u;i++)if((*reg&mask)==value)return true;
  return false;
@@ -68,6 +88,9 @@ static bool initialize(void){
  GPIOC_MODER&=~(3u<<26);
  GPIOC_PUPDR&=~(3u<<26);
  hil_set_gpio_reader(&core,read_button);
+#ifdef HIL_LED_PULSE_DIAGNOSTIC
+ hil_set_led_driver(&core,led_pulse);
+#endif
 #endif
  RCC_APB1ENR1|=1u<<17; (void)RCC_APB1ENR1;
  RCC_APB1RSTR1|=1u<<17;RCC_APB1RSTR1&=~(1u<<17);

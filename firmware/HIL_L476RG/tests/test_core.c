@@ -4,6 +4,8 @@
 #include <string.h>
 #include <stdio.h>
 static void disable(void *p){(*(unsigned*)p)++;}
+static bool led_ok(void){return true;}
+static bool led_bad(void){return false;}
 int main(void){
  assert(hil_crc16((const uint8_t*)"123456789",9)==0x29b1);
  uint8_t bytes[HIL_ENCODED_MAX+1];hil_frame_t f={0},g;
@@ -21,5 +23,15 @@ int main(void){
  f.type=HIL_HELLO;n=hil_encode(&f,bytes,sizeof bytes);
  for(size_t i=0;i<n-1;i++)assert(!hil_feed(&s,bytes[i],0,&g));
  assert(hil_feed(&s,bytes[n-1],0,&g)&&g.type==HIL_CAPS);
+ hil_init(&s,disable,&disabled);hil_set_led_driver(&s,led_ok);
+ f.type=HIL_SET;const char *pulse="{\"diagnostic\":\"led_pulse\",\"isolated\":true}";
+ f.len=(uint16_t)strlen(pulse);memcpy(f.data,pulse,f.len);
+ assert(hil_dispatch(&s,&f,10,&g)&&g.type==HIL_ACK&&s.led_active);
+ assert(hil_dispatch(&s,&f,11,&g)&&g.type==HIL_NACK&&s.led_active);
+ hil_tick(&s,500009);assert(s.led_active);hil_tick(&s,500010);assert(!s.led_active);
+ assert(hil_dispatch(&s,&f,600000,&g)&&g.type==HIL_ACK&&s.led_active);
+ f.type=HIL_STOP;assert(hil_dispatch(&s,&f,600001,&g)&&!s.led_active);
+ f.type=HIL_SET;hil_set_led_driver(&s,led_bad);
+ assert(hil_dispatch(&s,&f,700000,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT&&!s.led_active);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }
