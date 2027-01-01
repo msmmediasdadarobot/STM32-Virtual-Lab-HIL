@@ -9,7 +9,7 @@ from . import __version__
 from .profiles import load_catalog, CHANNELS
 from .simulation import Simulation, State
 from .measurement import measure
-from .storage import export_csv, export_motor_csv, export_servo_csv, record_session
+from .storage import export_csv, export_motor_csv, export_servo_csv, export_thermal_csv, record_session
 from .validation import verify_reference
 from .blackbox import load_capture, evaluate
 from .sampled_validation import read_report
@@ -43,7 +43,8 @@ QTabBar::tab {background:#1b2a36;padding:8px 13px;border-bottom:2px solid #34465
 QTabBar::tab:selected {border-bottom:2px solid #55dbbd;color:#55dbbd}
 QScrollArea {border:0}
 """
-COLORS={"S1":"#57b9f4","A1":"#59c9ee","P1":"#ffd16a","G1":"#78e0ae","G3":"#75e1d5","D1":"#f58d9d"}
+ANALOG_CHANNELS={"S1","A1","RC_IN","RC_OUT","THERM_SENSOR"}
+COLORS={"RC_IN":"#ffd16a","RC_OUT":"#55dbbd","THERM_SENSOR":"#55dbbd","HEATER":"#ffd16a","S1":"#57b9f4","A1":"#59c9ee","P1":"#ffd16a","G1":"#78e0ae","G3":"#75e1d5","D1":"#f58d9d"}
 
 class ProbeWorker(QtCore.QThread):
     done = QtCore.Signal(object)
@@ -165,6 +166,15 @@ class LabWindow(QtWidgets.QMainWindow):
         self.servo_target=self.servo_plot.plot([],[],pen=pg.mkPen("#ffd16a",width=2),name="Consigne")
         self.servo_position=self.servo_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2),name="Position")
         self.tabs.addTab(self.servo_plot,"Servomoteur")
+        self.thermal_plot=pg.PlotWidget(background="#0a1420")
+        self.thermal_plot.showGrid(x=True,y=True,alpha=.22)
+        self.thermal_plot.setLabel("bottom","Temps simulé (s)")
+        self.thermal_plot.setLabel("left","Température (°C)")
+        self.thermal_plot.addLegend()
+        self.thermal_target=self.thermal_plot.plot([],[],pen=pg.mkPen("#ffd16a",width=2),name="Consigne active")
+        self.thermal_temp=self.thermal_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2),name="Température")
+        self.thermal_ambient=self.thermal_plot.plot([],[],pen=pg.mkPen("#57b9f4",width=1),name="Ambiance")
+        self.tabs.addTab(self.thermal_plot,"Thermostat")
         cv.addWidget(self.tabs,4)
         controls=QtWidgets.QHBoxLayout()
         controls.addWidget(label("Fenêtre"))
@@ -223,6 +233,12 @@ class LabWindow(QtWidgets.QMainWindow):
         rv.addWidget(self.motor_load_label);rv.addWidget(self.motor_load)
         self.motor_speed_title=label("Moteur DC — vitesse","heading",True);rv.addWidget(self.motor_speed_title)
         self.motor_component=OutputComponent();rv.addWidget(self.motor_component)
+        self.ambient_label=label("Température ambiante virtuelle (°C)","subtle",True)
+        self.ambient=QtWidgets.QDoubleSpinBox()
+        self.ambient.setRange(15,35);self.ambient.setDecimals(1);self.ambient.setValue(25)
+        self.ambient.setSingleStep(1);self.ambient.setKeyboardTracking(False)
+        rv.addWidget(self.ambient_label);rv.addWidget(self.ambient)
+        self.heater_label=label("Chauffage : —","heading",True);rv.addWidget(self.heater_label)
         self.readouts=label("—",wrap=True); rv.addWidget(self.readouts)
         rv.addStretch(1)
         self.build_real_workspace()
@@ -249,6 +265,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.window.currentIndexChanged.connect(self.redraw)
         self.tabs.currentChanged.connect(self.redraw)
         self.motor_load.valueChanged.connect(self.change_motor_load)
+        self.ambient.valueChanged.connect(self.change_ambient)
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
         self.import_capture.clicked.connect(self.do_import_capture)
@@ -348,17 +365,19 @@ class LabWindow(QtWidgets.QMainWindow):
         self._updating=True
         self.active_tp.setText(f"{p.id} — {p.title}")
         self.objective.setText(p.objective)
-        self.wiring.setText(p.wiring if p.id=="TP06S" else p.wiring+"\nSchéma à respecter en mode réel après qualification.")
+        self.wiring.setText(p.wiring if p.id in ("TP06S","TP07R","TP07T") else p.wiring+"\nSchéma à respecter en mode réel après qualification.")
         self.expected.setText(p.expected)
         self.control_title.setText("Consigne du DUT de référence (simulation)" if p.control in ("dac_op","frequency") and p.id!="TP05" else "Stimulus HIL virtuel")
         self.value.setRange(*p.limits); self.value.setValue(p.default); self.value.setSuffix(" "+p.unit)
-        self.value.setSingleStep(5 if p.control=="angle" else (.1 if p.unit=="V" else (100 if p.limits[1]>=100 else .5)))
+        self.value.setSingleStep(1 if p.control=="temperature" else 5 if p.control=="angle" else (.1 if p.unit=="V" else (100 if p.limits[1]>=100 else .5)))
         if p.control=="angle": self.control_title.setText("Consigne angulaire du DUT de référence")
+        if p.control=="temperature": self.control_title.setText("Consigne thermique du DUT de référence")
         self.button.setChecked(False)
         self.sync_pot()
         self.button.setText("Bouton virtuel : OFF")
         self.reset_generator_controls()
         self.motor_load.setValue(0)
+        self.ambient.setValue(25)
         self._updating=False
         self.add_log(f"Profil {p.id} configuré")
         self.update_controls(); self.redraw()
@@ -372,6 +391,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.button.setChecked(False)
         self.reset_generator_controls()
         self.motor_load.setValue(0)
+        self.ambient.setValue(25)
         self._updating=False
         self.pages.setCurrentIndex(int(self.is_real()))
         if self.is_real():
@@ -394,14 +414,18 @@ class LabWindow(QtWidgets.QMainWindow):
         self.button.setVisible(p.control=="button"); self.button.setEnabled(sim)
         self.momentary.setVisible(p.control=="button"); self.momentary.setEnabled(sim)
         for widget in (self.pot_label,self.pot):
-            widget.setVisible(p.control in ("voltage","dac_op","angle")); widget.setEnabled(sim)
-        self.pot_label.setText("Consigne angulaire" if p.control=="angle" else ("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle"))
+            widget.setVisible(p.control in ("voltage","dac_op","angle","temperature")); widget.setEnabled(sim)
+        self.pot_label.setText("Consigne thermique" if p.control=="temperature" else "Consigne angulaire" if p.control=="angle" else ("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle"))
 
         self.update_generator_controls()
         motor=sim and p.id=="TP06"
         self.tabs.setTabVisible(2,motor)
         self.tabs.setTabVisible(3,motor)
         self.tabs.setTabVisible(4,sim and p.id=="TP06S")
+        self.tabs.setTabVisible(5,sim and p.id=="TP07T")
+        self.tabs.setTabVisible(1,p.id!="TP07R")
+        for widget in (self.ambient_label,self.ambient,self.heater_label):
+            widget.setVisible(sim and p.id=="TP07T");widget.setEnabled(sim and p.id=="TP07T")
         for widget in (self.motor_load_label,self.motor_load,self.motor_speed_title,self.motor_component):
             widget.setVisible(motor);widget.setEnabled(motor)
         self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
@@ -421,12 +445,13 @@ class LabWindow(QtWidgets.QMainWindow):
         if self.is_real(): return
         if self.sim.state==State.SAFE:
             value=self.sim.value; wave=self.sim.generator; hz=self.sim.generator_hz
-            amp=self.sim.generator_amplitude; duty=self.sim.generator_duty; load=self.sim.motor.load
+            amp=self.sim.generator_amplitude; duty=self.sim.generator_duty; load=self.sim.motor.load; ambient=self.sim.thermal.ambient
             self.sim.configure(self.sim.profile)
             self.sim.set_value(value)
-            if self.sim.profile.id in ("TP06","TP07"):
+            if self.sim.profile.id in ("TP06","TP07","TP07R"):
                 self.sim.set_generator(wave,hz,amp,duty)
             if self.sim.profile.id=="TP06": self.sim.set_motor_load(load)
+            if self.sim.profile.id=="TP07T": self.sim.set_ambient(ambient)
         self.sim.arm(); self.last_recorded=False
         self.add_log("Armement virtuel"); self.update_controls(); self.redraw()
 
@@ -463,7 +488,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.pot.blockSignals(False)
 
     def change_pot(self,position):
-        if self._updating or self.is_real() or self.sim.profile.control not in ("voltage","dac_op","angle"): return
+        if self._updating or self.is_real() or self.sim.profile.control not in ("voltage","dac_op","angle","temperature"): return
         lo,hi=self.sim.profile.limits
         self.value.setValue(lo+(hi-lo)*position/1000)
         self.sync_pot()
@@ -482,7 +507,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.waveamp.setValue(.2); self.waveduty.setValue(50)
 
     def update_generator_controls(self):
-        wave=self.sim.profile.id in ("TP06","TP07")
+        wave=self.sim.profile.id in ("TP06","TP07","TP07R")
         alternating=wave and self.wave.currentText()!="DC"
         square=wave and self.wave.currentText()=="Carré"
         if wave: self.control_title.setText("Décalage / tension DC (V)")
@@ -495,13 +520,17 @@ class LabWindow(QtWidgets.QMainWindow):
                                  "Plage du modèle : 0,2–3,0 V")
 
     def change_generator(self,*args):
-        if self._updating or self.is_real() or self.sim.profile.id not in ("TP06","TP07"): return
+        if self._updating or self.is_real() or self.sim.profile.id not in ("TP06","TP07","TP07R"): return
         self.sim.set_generator(self.wave.currentText(),self.wavehz.value(),self.waveamp.value(),self.waveduty.value())
         self.update_generator_controls();self.redraw()
 
     def change_motor_load(self,value):
         if self._updating or self.is_real() or self.sim.profile.id!="TP06": return
         self.sim.set_motor_load(value/1000);self.redraw()
+
+    def change_ambient(self,value):
+        if self._updating or self.is_real() or self.sim.profile.id!="TP07T": return
+        self.sim.set_ambient(value);self.redraw()
 
     def on_tick(self):
         if self.is_real(): return
@@ -517,6 +546,8 @@ class LabWindow(QtWidgets.QMainWindow):
             self.motor_curve.setData([],[])
             self.enc_a.setData([],[]);self.enc_b.setData([],[])
             self.servo_target.setData([],[]);self.servo_position.setData([],[])
+            self.thermal_target.setData([],[]);self.thermal_temp.setData([],[]);self.thermal_ambient.setData([],[])
+            self.heater_label.setText("Chauffage : —")
             self.motor_component.set_reading(motor_reading(None))
             return
         window=self.window.currentData() if hasattr(self,"window") else 0
@@ -545,13 +576,21 @@ class LabWindow(QtWidgets.QMainWindow):
             self.servo_target.setData(ts,targets);self.servo_position.setData(ts,positions)
         else:
             self.servo_target.setData([],[]);self.servo_position.setData([],[])
+        thermal_tab=self.sim.profile.id=="TP07T" and self.tabs.currentIndex()==5
+        if self.sim.profile.id=="TP07T" and shot.measurements:
+            ts,targets,temps,amb,_,_,_=zip(*self.sim.thermal_history)
+            self.thermal_target.setData(ts,targets);self.thermal_temp.setData(ts,temps);self.thermal_ambient.setData(ts,amb)
+            self.heater_label.setText("Chauffage : "+("ON" if self.sim.thermal.heater else "OFF"))
+        else:
+            self.thermal_target.setData([],[]);self.thermal_temp.setData([],[]);self.thermal_ambient.setData([],[])
+            self.heater_label.setText("Chauffage : —")
         self.scope.clear(); self.logic.clear()
         metric_lines=[]
         plot_idx=0
         for k,y in shot.traces.items():
             color=COLORS.get(k,"white")
             self.scope.plot(shot.time_axis,y,pen=pg.mkPen(color,width=2),name=k)
-            if k not in ("S1","A1"):
+            if k not in ANALOG_CHANNELS:
                 logic_y=(y>1.65).astype(float)+plot_idx*1.4
                 if not math.isfinite(float(y[-1])): logic_y[:]=float("nan")
                 self.logic.plot(shot.time_axis,logic_y,pen=pg.mkPen(color,width=2),name=k)
@@ -560,10 +599,10 @@ class LabWindow(QtWidgets.QMainWindow):
             if m is not None:
                 desc=f"{k}: moy {m.mean_v:.2f} V · RMS {m.rms_v:.2f} V"
                 if m.frequency_hz is not None: desc+=f" · {m.frequency_hz:.1f} Hz"
-                if m.duty_pct is not None and k not in ("S1","A1"): desc+=f" · {m.duty_pct:.1f} %"
+                if m.duty_pct is not None and k not in ANALOG_CHANNELS: desc+=f" · {m.duty_pct:.1f} %"
                 metric_lines.append(desc)
         motor_tab=is_motor and self.tabs.currentIndex()==2
-        self.window.setEnabled(not (motor_tab or encoder_tab or servo_tab))
+        self.window.setEnabled(not (motor_tab or encoder_tab or servo_tab or thermal_tab))
         self.export.setToolTip("Exporter vitesse et courant simulés (historique moteur)" if motor_tab else "Exporter la capture électrique simulée CSV")
         if encoder_tab and shot.measurements:
             m=shot.measurements
@@ -573,6 +612,10 @@ class LabWindow(QtWidgets.QMainWindow):
             m=shot.measurements
             self.metrics.setText(f"Servo simulé : consigne {m['Consigne servo'][0]:.1f}° · position {m['Position servo'][0]:.1f}° · impulsions {m['Impulsion servo'][0]:.3f} ms à 50 Hz")
             self.export.setToolTip("Exporter consigne et position simulées")
+        elif thermal_tab and shot.measurements:
+            q=self.sim.thermal
+            self.metrics.setText(f"Thermostat simulé : {q.temperature:.2f} °C · ADC {q.adc} · chauffage {'ON' if q.heater else 'OFF'} · échantillonnage de commande 100 ms")
+            self.export.setToolTip("Exporter l’historique thermique simulé")
         elif motor_tab and shot.measurements:
             self.metrics.setText(f"Moteur simulé : {self.sim.motor.rpm:.1f} tr/min · {self.sim.motor.current:.3f} A · charge {self.sim.motor.load*1000:.1f} mN·m")
         else:
@@ -583,15 +626,17 @@ class LabWindow(QtWidgets.QMainWindow):
         motor=self.sim.profile.id=="TP06" and self.tabs.currentIndex()==2
         encoder=self.sim.profile.id=="TP06" and self.tabs.currentIndex()==3
         servo=self.sim.profile.id=="TP06S" and self.tabs.currentIndex()==4
+        thermal=self.sim.profile.id=="TP07T" and self.tabs.currentIndex()==5
         if encoder and self.sim.state!=State.RUNNING: return
         filename=("TP06_moteur_simulation.csv" if motor else "TP06_encodeur_simulation.csv" if encoder else
-                  "TP06S_servo_simulation.csv" if servo else f"{self.sim.profile.id}_simulation.csv")
+                  "TP06S_servo_simulation.csv" if servo else "TP07T_thermostat_simulation.csv" if thermal else f"{self.sim.profile.id}_simulation.csv")
         path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",filename,"CSV (*.csv)")
         if path:
             try:
                 if motor: export_motor_csv(path,self.sim.motor_history)
                 elif encoder: export_csv(path,self.sim.encoder_snapshot(),"TP06")
                 elif servo: export_servo_csv(path,self.sim.servo_history)
+                elif thermal: export_thermal_csv(path,self.sim.thermal_history)
                 else: export_csv(path,self.last_snapshot,self.sim.profile.id)
                 self.add_log("CSV simulé exporté")
             except OSError as exc:

@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.27.0 : encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.28.0 : circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
 
 ## Démarrage
 
@@ -123,3 +123,5 @@ Recette physique analogique 0.21.0 : PASS sur HIL seule (ADC GND/3,3 V, DAC 1,65
 - [Moteur DC virtuel PC 0.26.0](docs/moteur_dc_virtuel.md) · [contrôle qualité](reports/controle_qualite_0.26.md). Aucun nouveau flashage.
 
 - [Encodeur et servomoteur virtuels PC 0.27.0](docs/encodeur_et_servo_virtuels.md) · [contrôle qualité](reports/controle_qualite_0.27.md). Aucun nouveau flashage.
+
+- [Circuit RC et thermostat PC 0.28.0](docs/circuit_rc_thermostat_virtuels.md) · [contrôle qualité](reports/controle_qualite_0.28.md). Aucun nouveau flashage.

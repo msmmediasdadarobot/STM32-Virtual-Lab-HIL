@@ -6,6 +6,7 @@ import math
 import numpy as np
 from .profiles import Profile
 from .motor import Motor
+from .plants import RC,Thermal
 from .actuators import Servo, ENCODER_PPR, encoder_count, encoder_levels, servo_pulse, servo_frame, SERVO_PERIOD
 
 class State(str, Enum):
@@ -41,6 +42,10 @@ class Simulation:
         self.encoder_history=deque([(0.,0.)], maxlen=6001)
         self.servo=Servo()
         self.servo_history=deque([(0.,90.,90.)],maxlen=4001)
+        self.rc=RC()
+        self.rc_history=deque([(0.,float(self.value) if profile.id=="TP07R" else 0.,0.)],maxlen=6001)
+        self.thermal=Thermal()
+        self.thermal_history=deque([(0.,45.,25.,25.,self.thermal.sensor_v,False,self.thermal.adc)],maxlen=4001)
         self._pulses=[]
         self._timeline=[(0.0,float(self.value))]
         self.state=State.CONFIGURED
@@ -66,6 +71,9 @@ class Simulation:
             self._pulses.append(self.t+0.002)
             self._pulses=self._pulses[-2000:]
         self.value=v
+        if self.profile.id=="TP07T" and self.t==0:
+            q=self.thermal
+            self.thermal_history[0]=(0.,v,q.temperature,q.ambient,q.sensor_v,False,q.adc)
         if self.profile.id=="TP06S" and self.t==0:
             self.servo_history[0]=(0.,v,self.servo.angle)
         if self._timeline[-1][0]==self.t:
@@ -79,7 +87,7 @@ class Simulation:
         A changed waveform restarts its phase at the current model time.
         Past waveform segments stay unchanged within the capture history.
         """
-        if self.profile.id not in ("TP06","TP07"):
+        if self.profile.id not in ("TP06","TP07","TP07R"):
             raise ValueError("Générateur analogique indisponible pour ce TP")
         if waveform not in ("DC","Sinus","Triangle","Carré","Rampe"):
             raise ValueError("Forme d’onde invalide")
@@ -106,6 +114,13 @@ class Simulation:
             raise ValueError("Moteur disponible uniquement dans TP06")
         self.motor.set_load(load)
 
+    def set_ambient(self,value):
+        if self.profile.id!="TP07T":
+            raise ValueError("Ambiance disponible uniquement pour le thermostat")
+        self.thermal.set_ambient(value)
+        if self.t==0:
+            self.thermal_history[0]=(0.,self.value,self.thermal.temperature,self.thermal.ambient,self.thermal.sensor_v,False,self.thermal.adc)
+
     def advance(self,dt):
         if not math.isfinite(dt) or not 0<=dt<=1:
             raise ValueError("Pas de simulation invalide")
@@ -130,6 +145,17 @@ class Simulation:
                     cursor=until
                 target=float(self._values(np.array([float(servo_frame(end))+1e-12]))[0])
                 self.servo_history.append((end,target,self.servo.angle))
+            if self.profile.id=="TP07R" and dt>0:
+                n=math.ceil(dt/.001);h=dt/n
+                inputs=self._analog(self.t+(np.arange(n)+.5)*h)
+                if self.t==0: self.rc_history[0]=(0.,float(inputs[0]),0.)
+                for idx,u in enumerate(inputs):
+                    self.rc.step(float(u),h)
+                    self.rc_history.append((self.t+(idx+1)*h,float(u),self.rc.voltage))
+            if self.profile.id=="TP07T" and dt>0:
+                self.thermal.advance(dt,self.value)
+                q=self.thermal
+                self.thermal_history.append((self.t+dt,q.target,q.temperature,q.ambient,q.sensor_v,q.heater,q.adc))
             self.t+=dt
 
     def _values(self,x):
@@ -169,7 +195,31 @@ class Simulation:
         if not active: traces={k:np.full_like(x,np.nan) for k in traces}
         return Snapshot(self.t,traces,x,{},self.state)
 
+    def plant_snapshot(self,window_s=None):
+        window_s=5. if window_s is None else window_s
+        if not .001<=window_s<=5: raise ValueError("Fenêtre non supportée")
+        live=self.state in (State.ARMED,State.RUNNING)
+        if self.profile.id=="TP07R":
+            x,u,y=np.asarray(self.rc_history).T
+            if self.t==0: u=np.array([float(self._analog(np.array([0.]))[0])])
+            traces={"RC_IN":u,"RC_OUT":y}
+            m={"Entrée RC":(float(u[-1]),"V"),"Sortie RC":(self.rc.voltage,"V"),
+               "Constante de temps":(self.rc.tau,"s"),"ADC simulé":(round(self.rc.voltage*4095/3.3),"LSB")}
+        elif self.profile.id=="TP07T":
+            x,target,temp,amb,sensor,heater,adc=np.asarray(self.thermal_history).T
+            q=self.thermal
+            traces={"THERM_SENSOR":sensor,"HEATER":heater*3.3}
+            m={"Consigne active":(q.target if self.t else self.value,"°C"),"Température":(q.temperature,"°C"),
+               "Ambiance":(q.ambient,"°C"),"ADC simulé":(q.adc,"LSB"),
+               "Température estimée":(q.estimated,"°C"),"Chauffage":(int(q.heater),"état")}
+        else: raise ValueError("Atelier non supporté")
+        keep=x>=x[-1]-window_s-1e-9
+        traces={k:(v[keep] if live else np.full_like(v[keep],np.nan)) for k,v in traces.items()}
+        return Snapshot(self.t,traces,x[keep],m if live else {},self.state)
+
     def snapshot(self,window_s=None,rate_hz=20000) -> Snapshot:
+        if self.profile.id in ("TP07R","TP07T"):
+            return self.plant_snapshot(window_s)
         if window_s is None:
             window_s = .02 if self.profile.id in ("TP04","TP05","TP06","TP06S") else 2.0
         if not .001<=window_s<=5 or not 100<=rate_hz<=100000:

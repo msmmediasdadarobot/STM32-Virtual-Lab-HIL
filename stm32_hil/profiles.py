@@ -7,12 +7,13 @@ import math
 CHANNELS = {"S1":"HIL→DUT • DAC", "A1":"DUT→HIL • ADC",
             "P1":"DUT→HIL • capture", "G1":"HIL→DUT • GPIO",
             "G3":"HIL→DUT • timer", "D1":"DUT→HIL • GPIO"}
-CONTROLS = {"button", "frequency", "voltage", "dac_op", "angle"}
+CONTROLS = {"button", "frequency", "voltage", "dac_op", "angle", "temperature"}
 EXPECTED = {
     "TP01":("frequency",("D1",)), "TP02":("button",("G1","D1")),
     "TP03":("button",("G1","P1")), "TP04":("frequency",("P1",)),
     "TP05":("frequency",("G3",)), "TP06":("voltage",("S1","P1")),
-    "TP07":("voltage",("S1",)), "TP08":("dac_op",("A1",)), "TP06S":("angle",("P1",))
+    "TP07":("voltage",("S1",)), "TP08":("dac_op",("A1",)), "TP06S":("angle",("P1",)),
+    "TP07R":("voltage",("RC_IN","RC_OUT")), "TP07T":("temperature",("THERM_SENSOR","HEATER"))
 }
 
 @dataclass(frozen=True)
@@ -59,6 +60,8 @@ def validate_profile(item: dict) -> Profile:
         raise ValueError("Plage analogique non qualifiée")
     if item["control"] == "frequency" and not 0.5 <= lo < hi <= 2000:
         raise ValueError("Fréquence non supportée")
+    if item["control"] == "temperature" and bounds != [30,60]:
+        raise ValueError("Plage thermique invalide")
     if item["control"] == "angle" and bounds != [0,180]:
         raise ValueError("Plage servo invalide")
     if item["control"] == "button" and bounds != [0,1]:

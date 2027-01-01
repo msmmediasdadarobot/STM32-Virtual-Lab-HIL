@@ -61,6 +61,17 @@ def verify_reference(profile):
             m=measure(shot.time_axis,shot.traces["P1"])
             expect(f"Impulsion {angle}°",m is not None and m.duty_pct is not None and abs(m.duty_pct-(5+angle/36))<.15,"PWM de référence 50 Hz")
         expect("Fréquence servo",m is not None and m.frequency_hz is not None and abs(m.frequency_hz-50)<.1,"50 Hz")
+    elif profile.id=="TP07R":
+        sim.set_value(2.5);step(1)
+        expected=2.5*(1-np.exp(-1))
+        expect("Charge RC à τ",abs(sim.rc.voltage-expected)<.001,f"{sim.rc.voltage:.6f} V")
+        sim.set_value(.2);before=sim.rc.voltage;step(1)
+        expect("Décharge RC",abs(sim.rc.voltage-(.2+(before-.2)*np.exp(-1)))<.001,f"{sim.rc.voltage:.6f} V")
+    elif profile.id=="TP07T":
+        step(12)
+        expect("Thermostat : température proche de la consigne",abs(sim.thermal.temperature-45)<.9,f"{sim.thermal.temperature:.3f} °C")
+        states={r[5] for r in sim.thermal_history}
+        expect("Thermostat : commutation ON/OFF",states=={False,True},"Hystérésis")
     elif profile.id=="TP07":
         for v in [.3,1.5,2.8]:
             sim.set_value(v); step(1); actual=sim.snapshot().measurements["Tension reconstruite"][0]

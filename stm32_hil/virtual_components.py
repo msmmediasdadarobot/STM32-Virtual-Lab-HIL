@@ -25,6 +25,8 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
         "TP07":("adc","Code ADC de référence","S1",4095.,"LSB"),
         "TP08":("voltage","Voltmètre virtuel","A1",3.3,"V"),
         "TP06S":("servo","Servomoteur virtuel","Position",180.,"°"),
+        "TP07R":("voltage","Tension du condensateur","RC_OUT",3.3,"V"),
+        "TP07T":("temperature","Température virtuelle","Capteur",100.,"°C"),
     }
     kind,title,channel,maximum,unit=specs[profile_id]
     value=None
@@ -35,7 +37,7 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
                 value=float(trace[-1]>1.65)
         else:
             key={"TP04":"Fréquence de référence","TP05":"Estimation DUT simulée",
-                 "TP06":"Commande moteur","TP07":"ADC DUT simulé","TP08":"DAC DUT simulé","TP06S":"Position servo"}[profile_id]
+                 "TP06":"Commande moteur","TP07":"ADC DUT simulé","TP08":"DAC DUT simulé","TP06S":"Position servo","TP07R":"Sortie RC","TP07T":"Température"}[profile_id]
             entry=shot.measurements.get(key)
             if entry and math.isfinite(entry[0]):
                 value=max(0.,min(maximum,float(entry[0])))
