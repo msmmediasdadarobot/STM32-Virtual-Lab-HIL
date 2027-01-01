@@ -24,3 +24,7 @@ Le sélecteur de mode propose « DUT — observation seule (interface protégée
 Avant tout raccordement, appliquer les [conditions de préparation](preparation_dut_d1.md). Tant qu'elles ne sont pas remplies, laisser la DUT déconnectée et utiliser uniquement la pré-recette HIL.
 
 Une capture complète produit le statut OBSERVATION, les échantillons, le temps relatif et le nombre de transitions stables, sans verdict de conformité du programme étudiant. Le CSV contient time_hil_us, relative_s, d1_pc7 ; le JSON identifie le mode dut_observation. La cadence série ne permet pas de mesurer précisément les fronts rapides. Aucun stimulus ni commande ARM/START/SET n'est envoyé.
+
+## Mesures numériques (PC 0.12.0)
+
+Après une capture DUT complète, la ligne de mesures affiche la période, la fréquence, le rapport cyclique, le nombre de cycles complets et la cadence effective. Le JSON inclut digital_metrics. Chaque transition observée est estimée au milieu de l'intervalle entre deux échantillons de niveaux différents. Les cycles partiels aux extrémités sont exclus des calculs de période et de rapport cyclique. Sans deux fronts montants observés, les valeurs de période, fréquence et rapport cyclique sont indisponibles. La borne de période moyenne est conditionnelle à l'absence de fronts non détectés et ne comprend pas l'erreur de base de temps. Les niveaux 0 et 1 sont logiques : aucune tension électrique n'est mesurée. Aucun verdict étudiant automatique.

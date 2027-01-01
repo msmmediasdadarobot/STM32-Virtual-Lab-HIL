@@ -54,3 +54,17 @@ def test_dut_mode_guard_and_csv(app,monkeypatch,tmp_path):
     w.mode.setCurrentIndex(0);w.mode.setCurrentIndex(1)
     assert not w.confirm.isChecked() and not w.start.isEnabled()
     w.close()
+
+def test_complete_dut_metrics(app,monkeypatch):
+    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL")])
+    w=m.D1Monitor("mock");w.mode.setCurrentIndex(1)
+    t=[i*100000 for i in range(121)]
+    v=[int((i%40)<20) for i in range(121)]
+    r={"requested":121,"completed":121,"error":None,"d1":{"mode":"dut_observation",
+        "time_us":t,"samples":v,"stable_transitions":6}}
+    w.capture_done(r)
+    assert "0.25000 Hz" in w.metrics.text() and "50.00 %" in w.metrics.text()
+    assert r["digital_metrics"]["complete_cycles"]==2
+    w.mode.setCurrentIndex(0)
+    assert not w.metrics.text()
+    w.close()

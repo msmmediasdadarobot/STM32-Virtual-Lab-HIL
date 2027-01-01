@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6 import QtCore,QtWidgets
 import pyqtgraph as pg
 from .serial_link import ports,probe_many
+from .digital_metrics import measure_digital
 
 class CaptureWorker(QtCore.QThread):
     sample=QtCore.Signal(object)
@@ -78,6 +79,7 @@ class D1Monitor(QtWidgets.QDialog):
         self.dcurve=self.plot.plot([],[],pen=pg.mkPen("#38bdf8",width=2),symbol="o",symbolSize=3,symbolBrush="#38bdf8",name="PC7 — D1",stepMode="left")
         self.bcurve=self.plot.plot([],[],pen=pg.mkPen("#4ade80",width=2),symbol="o",symbolSize=3,symbolBrush="#4ade80",name="PC13 — B1",stepMode="left")
         self.status=QtWidgets.QLabel("Sélectionnez la HIL et lancez la capture.");outer.addWidget(self.status)
+        self.metrics=QtWidgets.QLabel("");self.metrics.setWordWrap(True);self.metrics.setStyleSheet("color:#98d6e8");outer.addWidget(self.metrics)
         row=QtWidgets.QHBoxLayout();outer.addLayout(row)
         self.levels=QtWidgets.QLabel("D1 : —   |   B1 : —");row.addWidget(self.levels,1)
         self.csv=QtWidgets.QPushButton("Exporter CSV");self.json=QtWidgets.QPushButton("Rapport JSON")
@@ -95,6 +97,7 @@ class D1Monitor(QtWidgets.QDialog):
     def change_source(self):
         if self.worker is not None:return
         self.report=None;self.times=[];self.d1=[];self.b1=[]
+        self.metrics.clear()
         self.dcurve.setData([],[]);self.bcurve.setData([],[])
         ref=self.is_reference();self.confirm.setChecked(False);self.confirm.setVisible(not ref)
         self.bcurve.setVisible(ref);self.blabel.setVisible(ref)
@@ -132,6 +135,7 @@ class D1Monitor(QtWidgets.QDialog):
     def capture(self):
         if self.worker is not None or not self.port.currentData() or (not self.is_reference() and not self.confirm.isChecked()):return
         self.times=[];self.d1=[];self.b1=[];self.report=None
+        self.metrics.clear()
         self.dcurve.setData([],[]);self.bcurve.setData([],[])
         self.levels.setText("D1 : —   |   B1 : —" if self.is_reference() else "D1 : —")
         self.status.setText("Capture en cours — appuyer et relâcher B1." if self.is_reference() else "Observation D1 en cours — aucune commande envoyée à la DUT.")
@@ -158,6 +162,21 @@ class D1Monitor(QtWidgets.QDialog):
         elif report.get("cancelled"):self.status.setText(f"Capture interrompue — {report['completed']} échantillons.")
         elif d.get("mode")=="dut_observation":self.status.setText(f"OBSERVATION · {report['completed']}/{report['requested']} · {d.get('stable_transitions')} transitions stables · aucun verdict étudiant")
         else:self.status.setText(f"{d.get('verdict')} · {report['completed']}/{report['requested']} · Accord {d.get('agreement_pct')} % · {d.get('stable_transitions')} transitions D1")
+
+        if (d.get("mode")=="dut_observation" and not report.get("error")
+                and not report.get("cancelled") and report.get("completed")==report.get("requested")):
+            try:
+                m=measure_digital(d["time_us"],d["samples"])
+                if m["sample_count"] != report["completed"]:
+                    raise ValueError("Nombre d’échantillons incohérent")
+                report["digital_metrics"]=m
+                if m["period_s"] is None:
+                    self.metrics.setText(f"Cadence : {m['sample_rate_hz']:.2f} éch./s · cycles complets insuffisants")
+                else:
+                    self.metrics.setText(f"Estimations : T = {m['period_s']:.3f} s · f = {m['frequency_hz']:.5f} Hz · "
+                        f"D = {m['duty_pct']:.2f} % · {m['complete_cycles']} cycles · cadence {m['sample_rate_hz']:.2f} éch./s")
+            except (KeyError,ValueError,TypeError) as exc:
+                self.metrics.setText(f"Mesures indisponibles : {exc}")
 
     @QtCore.Slot(str)
     def capture_failed(self,msg):self.status.setText("Erreur : "+msg)
