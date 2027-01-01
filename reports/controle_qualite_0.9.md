@@ -24,3 +24,6 @@ SHA256 binaire : 96c1534dd9b6d365abba20e79690ff62827619ca14c6f6878aaf4bf446ec905
 - Accord ≥95 % et deux transitions stables par voie sont des seuils de recette choisis pour détecter la continuité de la liaison et éviter un faux PASS à niveau constant. Ils ne remplacent pas des mesures électriques.
 - La qualification électrique de l'interface protégée HIL-DUT est toujours obligatoire avant connexion ; aucune nouvelle voie active du laboratoire et aucun programme DUT livré. Toutes les affectations du fichier pinout.json restent désactivées.
 - Contrôle de développement distinct, non certification tierce.
+
+## Recette physique — pré-recette locale D1
+Journal opérateur : firmware 0.9.0-d1-input, hil_d1_preflight_ok, requested=attempted=completed=120, error=null, mismatches=0, stable_transitions=5, reference_transitions=5, agreement_pct=100, verdict=PASS. RTT min/moy/max 28,751/29,101/29,873 ms. Liaison résistive PC13–PC7 sur la HIL seule : recette de continuité logique réussie. Le CLI v0.8 refusait --d1-test avant git pull ; v0.9.0 a été confirmé et le test a abouti après mise à jour. Ni la DUT ni le shield ne sont qualifiés par cet essai.

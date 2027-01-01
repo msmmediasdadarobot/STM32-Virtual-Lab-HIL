@@ -170,6 +170,7 @@ class LabWindow(QtWidgets.QMainWindow):
         pvl.addWidget(self.port)
         self.refresh=QtWidgets.QPushButton("Actualiser les ports"); pvl.addWidget(self.refresh)
         self.connect=QtWidgets.QPushButton("Identifier HIL (HELLO)"); pvl.addWidget(self.connect)
+        self.capture_d1=QtWidgets.QPushButton("Analyseur réel D1"); pvl.addWidget(self.capture_d1)
         self.real_result=label("Aucun port ouvert.","subtle",True); pvl.addWidget(self.real_result)
         rv.addWidget(self.port_panel)
         split.addWidget(right)
@@ -190,9 +191,10 @@ class LabWindow(QtWidgets.QMainWindow):
         self.import_capture.clicked.connect(self.do_import_capture)
         self.refresh.clicked.connect(self.refresh_ports)
         self.connect.clicked.connect(self.do_probe)
+        self.capture_d1.clicked.connect(self.open_d1_monitor)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log("MVP 0.9.0 prêt. Mode réel limité à HELLO/CAPS.")
+        self.add_log("MVP 0.10.0 prêt. Mode réel : diagnostic et analyseur D1 en lecture seule.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
@@ -253,6 +255,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.port_panel.setVisible(not sim)
         self.connect.setEnabled((not sim) and self.worker is None and self.port.count()>0)
         self.refresh.setEnabled(self.worker is None)
+        self.capture_d1.setEnabled((not sim) and self.worker is None and self.port.count()>0)
 
     def arm_session(self):
         if self.is_real(): return
@@ -376,6 +379,13 @@ class LabWindow(QtWidgets.QMainWindow):
         except Exception as exc:
             self.real_result.setText(f"Erreur port : {exc}")
         self.update_controls()
+
+    def open_d1_monitor(self):
+        if not self.is_real() or self.worker is not None or not self.port.currentData():return
+        from .d1_monitor import D1Monitor
+        dialog=D1Monitor(self.port.currentData(),self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def do_probe(self):
         if not self.is_real() or not self.port.currentData() or self.worker is not None: return

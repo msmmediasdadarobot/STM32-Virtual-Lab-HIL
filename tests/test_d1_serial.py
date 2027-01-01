@@ -35,3 +35,10 @@ def test_d1_invalid():
     assert r["error"] and r["completed"]==0
 def test_d1_cli():
     with pytest.raises(SystemExit):run(["--d1-test","--auto","--repeat","12"])
+
+def test_d1_live_samples_and_cancel():
+    samples=[]
+    r=probe_many("mock",12,d1=True,serial_factory=Link,interval=0,
+                 on_sample=lambda *v:samples.append(v),cancelled=lambda:len(samples)>=3)
+    assert r["cancelled"] is True and r["completed"]==3 and r["d1"]["verdict"]=="INCONCLUSIF"
+    assert samples==[(80000,0,0),(160000,0,0),(240000,0,0)]

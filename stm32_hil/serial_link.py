@@ -24,7 +24,7 @@ def probe(port: str, timeout=2.0, serial_factory=None):
                     return obj
     raise TimeoutError("Aucune réponse CAPS compatible (liaison fermée).")
 
-def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False, d1=False):
+def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False, d1=False, on_sample=None, cancelled=None):
     """Sequential read-only HELLO/CAPS checks on one connection; no automatic retries.
     The v1 CAPS transmitter counter is independent of the HELLO request counter.
     """
@@ -48,6 +48,9 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
             link.reset_input_buffer()
             codec=Decoder()
             for n in range(1,count+1):
+                if cancelled is not None and cancelled():
+                    report["cancelled"]=True
+                    break
                 report["attempted"]=n
                 start=time.monotonic()
                 request={"diagnostic":"d1_input"} if d1 else ({"diagnostic":"adc_vrefint"} if adc else ({"diagnostic":"gpio_input"} if gpio else {"client":"STM32 Virtual Lab HIL","version":1}))
@@ -89,8 +92,6 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                         raise ProtocolError("D1 : firmware ou échantillon invalide")
                     d=report["d1"]
                     if d["time_us"] and answer.time_us<d["time_us"][-1]:raise ProtocolError("Horloge HIL non monotone")
-                    d["samples"].append(raw);d["reference_samples"].append(ref);d["time_us"].append(answer.time_us)
-                    d["mismatches"]+=int(raw!=ref)
                 if adc:
                     raw=caps.pop("adc_raw",None);cal=caps.pop("vrefint_cal",None)
                     if (caps.get("firmware")!="0.7.0-adc" or caps.get("diagnostic_adc")!="ADC1_IN0_VREFINT"
@@ -103,10 +104,14 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                     a["calibration"]=cal;a["raw"].append(raw);a["vref_plus_mv"].append(round(3000*cal/raw,2))
                 if report["hil"] is not None and caps!=report["hil"]:
                     raise ProtocolError("CAPS modifiée pendant la campagne")
+                if d1:
+                    d["samples"].append(raw);d["reference_samples"].append(ref);d["time_us"].append(answer.time_us)
+                    d["mismatches"]+=int(raw!=ref)
                 previous_seq=answer.seq
                 report["hil"]=caps
                 report["completed"]=n
                 times.append((time.monotonic()-start)*1000)
+                if d1 and on_sample is not None:on_sample(answer.time_us,raw,ref)
                 if n<count:time.sleep(interval)
     except (OSError,ValueError,TimeoutError) as exc:
         report["error"]=str(exc)
