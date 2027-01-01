@@ -40,6 +40,11 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
                 value=max(0.,min(maximum,float(entry[0])))
     return ComponentReading(kind,title,channel,value,maximum,unit)
 
+def motor_reading(shot: Snapshot | None) -> ComponentReading:
+    entry=shot.measurements.get("Vitesse moteur") if shot else None
+    value=float(entry[0]) if entry and math.isfinite(entry[0]) else None
+    return ComponentReading("rpm","Vitesse du moteur DC","Moteur",value,3000.,"tr/min")
+
 class OutputComponent(QtWidgets.QWidget):
     """Graphical indicator driven solely by an immutable simulation snapshot."""
     def __init__(self,parent=None):
@@ -84,7 +89,7 @@ class OutputComponent(QtWidgets.QWidget):
             p.drawLine(QtCore.QPointF(w/2-8,92),QtCore.QPointF(w/2-8,105))
             p.drawLine(QtCore.QPointF(w/2+8,92),QtCore.QPointF(w/2+8,105))
         else:
-            fraction=0 if not active else r.value/r.maximum
+            fraction=0 if not active else max(0.,min(1.,r.value/r.maximum))
             p.setPen(QtCore.Qt.PenStyle.NoPen)
             p.setBrush(QtGui.QColor("#263847"))
             bar=QtCore.QRectF(12,63,max(1,w-24),16)

@@ -1,9 +1,11 @@
 """Deterministic *reference DUT* simulation. No MCU instruction emulation."""
 from dataclasses import dataclass
+from collections import deque
 from enum import Enum
 import math
 import numpy as np
 from .profiles import Profile
+from .motor import Motor
 
 class State(str, Enum):
     SAFE="SAFE"; CONFIGURED="CONFIGURED"; ARMED="ARMED"; RUNNING="RUNNING"; FAULT="FAULT"
@@ -33,6 +35,8 @@ class Simulation:
         self.generator_amplitude=.2
         self.generator_duty=50.
         self._generator_history=[(0.,self.generator,self.generator_hz,self.generator_amplitude,self.generator_duty)]
+        self.motor=Motor()
+        self.motor_history=deque([(0.,0.,0.)], maxlen=4001)
         self._pulses=[]
         self._timeline=[(0.0,float(self.value))]
         self.state=State.CONFIGURED
@@ -91,10 +95,21 @@ class Simulation:
         a=0 if self.generator=="DC" else self.generator_amplitude
         return self.value-a < .2-1e-12 or self.value+a > 3.+1e-12
 
+    def set_motor_load(self, load):
+        if self.profile.id!="TP06":
+            raise ValueError("Moteur disponible uniquement dans TP06")
+        self.motor.set_load(load)
+
     def advance(self,dt):
         if not math.isfinite(dt) or not 0<=dt<=1:
             raise ValueError("Pas de simulation invalide")
         if self.state==State.RUNNING:
+            if self.profile.id=="TP06" and dt>0:
+                n=math.ceil(dt/.001)
+                h=dt/n
+                duties=self._analog(self.t+(np.arange(n)+.5)*h)/3.3
+                for duty in duties: self.motor.step(float(duty),h)
+                self.motor_history.append((self.t+dt,self.motor.rpm,self.motor.current))
             self.t+=dt
 
     def _values(self,x):
@@ -157,7 +172,11 @@ class Simulation:
             traces={"S1":volt,"P1":3.3*((x*1000)%1<volt/3.3)}
             duty=float(volt[-1]/3.3*100)
             measurements={"PWM de référence":(1000,"Hz"),"Duty de référence":(duty,"%"),
-                          "Commande moteur":(duty,"%")}
+                          "Commande moteur":(duty,"%"),
+                          "Vitesse moteur":(self.motor.rpm,"tr/min"),
+                          "Courant moteur":(self.motor.current,"A"),
+                          "Couple électromagnétique":(self.motor.params.torque_constant*self.motor.current,"N·m"),
+                          "Couple résistant":(self.motor.load,"N·m")}
         elif state=="TP07":
             volt=self._analog(x); traces={"S1":volt}
             adc=round(float(volt[-1])*4095/3.3)

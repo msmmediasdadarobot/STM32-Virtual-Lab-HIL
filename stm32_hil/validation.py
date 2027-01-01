@@ -45,6 +45,13 @@ def verify_reference(profile):
             observed=m.duty_pct if m else None
             expect(f"PWM à {v} V",observed is not None and abs(observed-100*v/3.3)<=3,
                    f"{observed:.2f} %" if observed is not None else "sans fronts")
+        sim.set_value(1.65); step(5)
+        p=sim.motor.params
+        expected=(p.torque_constant*6/p.resistance)/(p.friction+p.torque_constant*p.back_emf_constant/p.resistance)
+        expect("Moteur : régime permanent à 50 %",abs(sim.motor.omega-expected)<.01*expected,
+               f"{sim.motor.rpm:.1f} tr/min")
+        no_load=sim.motor.rpm;sim.set_motor_load(.02);step(5)
+        expect("Moteur : charge résistante",sim.motor.rpm<no_load,f"{sim.motor.rpm:.1f} tr/min")
     elif profile.id=="TP07":
         for v in [.3,1.5,2.8]:
             sim.set_value(v); step(1); actual=sim.snapshot().measurements["Tension reconstruite"][0]

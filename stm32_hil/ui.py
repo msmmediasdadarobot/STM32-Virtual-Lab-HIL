@@ -9,12 +9,12 @@ from . import __version__
 from .profiles import load_catalog, CHANNELS
 from .simulation import Simulation, State
 from .measurement import measure
-from .storage import export_csv, record_session
+from .storage import export_csv, export_motor_csv, record_session
 from .validation import verify_reference
 from .blackbox import load_capture, evaluate
 from .sampled_validation import read_report
 from .serial_link import ports, probe
-from .virtual_components import OutputComponent, reading_for
+from .virtual_components import OutputComponent, reading_for, motor_reading
 
 STYLE = """
 QWidget {background:#101820; color:#e5edf5; font-size:13px}
@@ -141,6 +141,12 @@ class LabWindow(QtWidgets.QMainWindow):
         self.scope.setYRange(-.25,3.65)
         self.tabs.addTab(self.scope,"Oscilloscope")
         self.tabs.addTab(self.logic,"Analyseur logique")
+        self.motor_plot=pg.PlotWidget(background="#0a1420")
+        self.motor_plot.showGrid(x=True,y=True,alpha=.22)
+        self.motor_plot.setLabel("bottom","Temps simulé (s)")
+        self.motor_plot.setLabel("left","Vitesse (tr/min)")
+        self.motor_curve=self.motor_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2))
+        self.tabs.addTab(self.motor_plot,"Moteur DC")
         cv.addWidget(self.tabs,4)
         controls=QtWidgets.QHBoxLayout()
         controls.addWidget(label("Fenêtre"))
@@ -192,6 +198,13 @@ class LabWindow(QtWidgets.QMainWindow):
         rv.addWidget(label("Sorties observées / modèle","heading"))
         self.component_title=label("Composant virtuel","heading",True); rv.addWidget(self.component_title)
         self.component=OutputComponent(); rv.addWidget(self.component)
+        self.motor_load_label=label("Couple résistant (mN·m)","subtle",True)
+        self.motor_load=QtWidgets.QDoubleSpinBox()
+        self.motor_load.setRange(0,30);self.motor_load.setDecimals(1)
+        self.motor_load.setSingleStep(2);self.motor_load.setKeyboardTracking(False)
+        rv.addWidget(self.motor_load_label);rv.addWidget(self.motor_load)
+        self.motor_speed_title=label("Moteur DC — vitesse","heading",True);rv.addWidget(self.motor_speed_title)
+        self.motor_component=OutputComponent();rv.addWidget(self.motor_component)
         self.readouts=label("—",wrap=True); rv.addWidget(self.readouts)
         rv.addStretch(1)
         self.build_real_workspace()
@@ -216,6 +229,8 @@ class LabWindow(QtWidgets.QMainWindow):
         self.waveamp.valueChanged.connect(self.change_generator)
         self.waveduty.valueChanged.connect(self.change_generator)
         self.window.currentIndexChanged.connect(self.redraw)
+        self.tabs.currentChanged.connect(self.redraw)
+        self.motor_load.valueChanged.connect(self.change_motor_load)
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
         self.import_capture.clicked.connect(self.do_import_capture)
@@ -324,6 +339,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.sync_pot()
         self.button.setText("Bouton virtuel : OFF")
         self.reset_generator_controls()
+        self.motor_load.setValue(0)
         self._updating=False
         self.add_log(f"Profil {p.id} configuré")
         self.update_controls(); self.redraw()
@@ -336,6 +352,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.sync_pot()
         self.button.setChecked(False)
         self.reset_generator_controls()
+        self.motor_load.setValue(0)
         self._updating=False
         self.pages.setCurrentIndex(int(self.is_real()))
         if self.is_real():
@@ -362,6 +379,10 @@ class LabWindow(QtWidgets.QMainWindow):
         self.pot_label.setText("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle")
 
         self.update_generator_controls()
+        motor=sim and p.id=="TP06"
+        self.tabs.setTabVisible(2,motor)
+        for widget in (self.motor_load_label,self.motor_load,self.motor_speed_title,self.motor_component):
+            widget.setVisible(motor);widget.setEnabled(motor)
         self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
         self.verify.setEnabled(sim)
         available=(not sim) and self.worker is None and bool(self.port.currentData())
@@ -379,11 +400,12 @@ class LabWindow(QtWidgets.QMainWindow):
         if self.is_real(): return
         if self.sim.state==State.SAFE:
             value=self.sim.value; wave=self.sim.generator; hz=self.sim.generator_hz
-            amp=self.sim.generator_amplitude; duty=self.sim.generator_duty
+            amp=self.sim.generator_amplitude; duty=self.sim.generator_duty; load=self.sim.motor.load
             self.sim.configure(self.sim.profile)
             self.sim.set_value(value)
             if self.sim.profile.id in ("TP06","TP07"):
                 self.sim.set_generator(wave,hz,amp,duty)
+            if self.sim.profile.id=="TP06": self.sim.set_motor_load(load)
         self.sim.arm(); self.last_recorded=False
         self.add_log("Armement virtuel"); self.update_controls(); self.redraw()
 
@@ -456,6 +478,10 @@ class LabWindow(QtWidgets.QMainWindow):
         self.sim.set_generator(self.wave.currentText(),self.wavehz.value(),self.waveamp.value(),self.waveduty.value())
         self.update_generator_controls();self.redraw()
 
+    def change_motor_load(self,value):
+        if self._updating or self.is_real() or self.sim.profile.id!="TP06": return
+        self.sim.set_motor_load(value/1000);self.redraw()
+
     def on_tick(self):
         if self.is_real(): return
         self.sim.advance(.05)
@@ -467,6 +493,8 @@ class LabWindow(QtWidgets.QMainWindow):
             self.readouts.setText("Mode réel verrouillé")
             self.last_snapshot=None
             self.component.set_reading(reading_for(self.sim.profile.id,None))
+            self.motor_curve.setData([],[])
+            self.motor_component.set_reading(motor_reading(None))
             return
         window=self.window.currentData() if hasattr(self,"window") else 0
         shot=self.sim.snapshot(window_s=window or None,rate_hz=100000 if self.sim.profile.id in ("TP04","TP05","TP06") else 20000)
@@ -474,6 +502,13 @@ class LabWindow(QtWidgets.QMainWindow):
         component=reading_for(self.sim.profile.id,shot)
         self.component_title.setText(component.title)
         self.component.set_reading(component)
+        is_motor=self.sim.profile.id=="TP06"
+        self.motor_component.set_reading(motor_reading(shot if is_motor else None))
+        if is_motor and shot.measurements:
+            times,speed,_=zip(*self.sim.motor_history)
+            self.motor_curve.setData(times,speed)
+        else:
+            self.motor_curve.setData([],[])
         self.scope.clear(); self.logic.clear()
         metric_lines=[]
         plot_idx=0
@@ -489,16 +524,26 @@ class LabWindow(QtWidgets.QMainWindow):
             if m is not None:
                 desc=f"{k}: moy {m.mean_v:.2f} V · RMS {m.rms_v:.2f} V"
                 if m.frequency_hz is not None: desc+=f" · {m.frequency_hz:.1f} Hz"
-                if m.duty_pct is not None: desc+=f" · {m.duty_pct:.1f} %"
+                if m.duty_pct is not None and k not in ("S1","A1"): desc+=f" · {m.duty_pct:.1f} %"
                 metric_lines.append(desc)
-        self.metrics.setText("Échantillons simulés :\n"+"\n".join(metric_lines) if metric_lines else "Mesures sur échantillons : —")
+        motor_tab=is_motor and self.tabs.currentIndex()==2
+        self.window.setEnabled(not motor_tab)
+        self.export.setToolTip("Exporter vitesse et courant simulés (historique moteur)" if motor_tab else "Exporter la capture électrique simulée CSV")
+        if motor_tab and shot.measurements:
+            self.metrics.setText(f"Moteur simulé : {self.sim.motor.rpm:.1f} tr/min · {self.sim.motor.current:.3f} A · charge {self.sim.motor.load*1000:.1f} mN·m")
+        else:
+            self.metrics.setText("Échantillons simulés :\n"+"\n".join(metric_lines) if metric_lines else "Mesures sur échantillons : —")
         self.readouts.setText("\n".join(f"{k}: {v:.2f} {u}" for k,(v,u) in shot.measurements.items()) or "—")
     def do_export(self):
         if self.is_real() or not self.last_snapshot: return
-        path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",f"{self.sim.profile.id}_simulation.csv","CSV (*.csv)")
+        motor=self.sim.profile.id=="TP06" and self.tabs.currentIndex()==2
+        filename="TP06_moteur_simulation.csv" if motor else f"{self.sim.profile.id}_simulation.csv"
+        path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",filename,"CSV (*.csv)")
         if path:
             try:
-                export_csv(path,self.last_snapshot,self.sim.profile.id); self.add_log("CSV simulé exporté")
+                if motor: export_motor_csv(path,self.sim.motor_history)
+                else: export_csv(path,self.last_snapshot,self.sim.profile.id)
+                self.add_log("CSV simulé exporté")
             except OSError as exc:
                 self.add_log(str(exc))
 

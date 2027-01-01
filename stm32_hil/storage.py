@@ -21,3 +21,11 @@ def record_session(path, profile_id, elapsed, measurements):
         db.execute("INSERT INTO sessions(started_utc,mode,profile,elapsed,measurements) VALUES(?,?,?,?,?)",
                    (datetime.now(timezone.utc).isoformat(),"SIMULATION",profile_id,elapsed,
                     json.dumps(measurements,allow_nan=False)))
+
+def export_motor_csv(path, history):
+    """Export model-time endpoints; not a physical capture or PWM-rate data."""
+    with Path(path).open("w",encoding="utf-8",newline="") as f:
+        writer=csv.writer(f)
+        writer.writerow(["mode","profile","time_s","speed_rpm","current_a"])
+        for t,rpm,current in history:
+            writer.writerow(["SIMULATION","TP06",f"{t:.9f}",f"{rpm:.6f}",f"{current:.6f}"])

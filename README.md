@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.25.0 : générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.26.0 : moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.22.0.
 
 ## Démarrage
 
@@ -119,3 +119,5 @@ Recette physique analogique 0.21.0 : PASS sur HIL seule (ADC GND/3,3 V, DAC 1,65
 - [Composants virtuels PC 0.24.0](docs/composants_virtuels.md) · [rapport qualité](reports/controle_qualite_0.24.md). Aucun nouveau flashage.
 
 - [Générateur virtuel PC 0.25.0](docs/generateur_virtuel.md) · [contrôle qualité](reports/controle_qualite_0.25.md). Aucun nouveau flashage.
+
+- [Moteur DC virtuel PC 0.26.0](docs/moteur_dc_virtuel.md) · [contrôle qualité](reports/controle_qualite_0.26.md). Aucun nouveau flashage.
