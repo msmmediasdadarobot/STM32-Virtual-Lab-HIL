@@ -42,3 +42,12 @@ def test_d1_live_samples_and_cancel():
                  on_sample=lambda *v:samples.append(v),cancelled=lambda:len(samples)>=3)
     assert r["cancelled"] is True and r["completed"]==3 and r["d1"]["verdict"]=="INCONCLUSIF"
     assert samples==[(80000,0,0),(160000,0,0),(240000,0,0)]
+
+def test_dut_observation_ignores_button_and_never_passes():
+    class Opposite(Link):mismatch=True
+    samples=[]
+    r=probe_many("mock",12,d1=True,d1_reference=False,serial_factory=Opposite,interval=0,on_sample=lambda *v:samples.append(v))
+    assert r["completed"]==12 and r["d1"]["mode"]=="dut_observation"
+    assert r["d1"]["verdict"]=="OBSERVATION" and r["d1"]["agreement_pct"] is None
+    assert r["d1"]["reference_samples"]==[] and all(v[2] is None for v in samples)
+    assert r["d1"]["stable_transitions"]==3

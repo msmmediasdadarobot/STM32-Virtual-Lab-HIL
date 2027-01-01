@@ -31,3 +31,26 @@ def test_port_explicit(app,monkeypatch):
     w=m.D1Monitor();assert not w.start.isEnabled()
     w.port.setCurrentIndex(0);assert w.start.isEnabled()
     w.close()
+
+def test_dut_mode_guard_and_csv(app,monkeypatch,tmp_path):
+    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL")])
+    def observe(port,count,**kw):
+        assert kw["d1_reference"] is False
+        for t,d in [(1000000,1),(1080000,0)]:kw["on_sample"](t,d,None)
+        return {"requested":count,"completed":2,"error":None,"d1":{"mode":"dut_observation","time_us":[1000000,1080000],"samples":[1,0],"reference_samples":[],"verdict":"OBSERVATION","stable_transitions":0}}
+    monkeypatch.setattr(m,"probe_many",observe)
+    w=m.D1Monitor("mock");w.show();w.mode.setCurrentIndex(1)
+    assert not w.start.isEnabled() and not w.bcurve.isVisible()
+    w.confirm.setChecked(True);assert w.start.isEnabled()
+    w.start.click()
+    timer=QtCore.QElapsedTimer();timer.start()
+    while w.worker is not None and timer.elapsed()<2500:
+        app.processEvents();QtCore.QThread.msleep(10)
+    assert w.worker is None and w.d1==[1,0] and w.b1==[]
+    assert "OBSERVATION" in w.status.text() and "aucun verdict" in w.status.text()
+    path=tmp_path/"dut.csv";m.write_csv(path,w.report)
+    with path.open() as f:r=list(csv.reader(f))
+    assert r[0]==["time_hil_us","relative_s","d1_pc7"]
+    w.mode.setCurrentIndex(0);w.mode.setCurrentIndex(1)
+    assert not w.confirm.isChecked() and not w.start.isEnabled()
+    w.close()

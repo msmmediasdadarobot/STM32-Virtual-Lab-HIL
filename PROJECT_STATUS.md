@@ -1,4 +1,4 @@
-# État de développement — 0.10.1
+# État de développement — 0.11.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -17,7 +17,8 @@
 | L1 — ADC interne VREFINT | v0.7.0 : PASS 20/20 sur carte, VREF+ estimée 3,31568 V |
 | L1 — DAC interne / ADC2 | v0.8.0 : PASS réel 3/3, erreur max 5 codes |
 | L1 — entrée D1 PC7 | v0.9.0 : PASS 120/120, accord 100 %, 5 transitions stables |
-| L1 — analyseur logique réel D1 | v0.10.0 : essai macOS PASS ; lancement principal corrigé en 0.10.1 |
+| L1 — analyseur logique réel D1 | v0.10.0 : essai macOS PASS ; lancement principal 0.10.1 confirmé |
+| L1 — observation DUT sur D1 sans référence B1 | v0.11.0 : tests logiciels PASS ; essai électrique en attente |
 | L1 — firmware actif, validation sur cartes | À réaliser |
 | Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |

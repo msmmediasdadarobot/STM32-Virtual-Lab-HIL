@@ -19,3 +19,5 @@
 
 ## Recette graphique physique et correctif PC v0.10.1
 Capture d'écran opérateur macOS : 120/120, accord 100 %, quatre transitions D1, verdict PASS. Les deux chronogrammes réels sont affichés. La commande python -m stm32_hil.ui ne lançait pas la fenêtre : le module définissait main() sans l'appeler lors de son exécution directe. Le point d'entrée __main__ est ajouté et couvert par un test subprocess Qt offscreen, qui vérifie la présence d'une fenêtre visible. La commande installée stm32-hil reste également disponible. Firmware 0.9.0 inchangé. 75 tests Python réussis en environnement Linux Qt offscreen ; lancement principal sur macOS à confirmer.
+
+Le lancement principal sur macOS v0.10.1 est confirmé par la capture opérateur : fenêtre principale visible, mode réel diagnostic, SAFE verrouillé, port USB détecté. Le banc actif reste non qualifié.

@@ -11,12 +11,12 @@ class CaptureWorker(QtCore.QThread):
     sample=QtCore.Signal(object)
     done=QtCore.Signal(object)
     failed=QtCore.Signal(str)
-    def __init__(self,port,count,parent=None):
+    def __init__(self,port,count,parent=None,reference=True):
         super().__init__(parent)
-        self.port=port;self.count=count
+        self.port=port;self.count=count;self.reference=reference
     def run(self):
         try:
-            report=probe_many(self.port,self.count,d1=True,
+            report=probe_many(self.port,self.count,d1=True,d1_reference=self.reference,
                 on_sample=lambda t,d,b:self.sample.emit((t,d,b)),
                 cancelled=self.isInterruptionRequested)
             self.done.emit(report)
@@ -25,11 +25,18 @@ class CaptureWorker(QtCore.QThread):
 def write_csv(path,report):
     d=report["d1"];ts=d["time_us"]
     if not ts:raise ValueError("Aucune mesure enregistrée")
-    if not (len(ts)==len(d["samples"])==len(d["reference_samples"])):
+    reference=d.get("mode")!="dut_observation"
+    if len(ts)!=len(d["samples"]) or (reference and len(ts)!=len(d["reference_samples"])):
         raise ValueError("Capture incomplète")
     with Path(path).open("w",encoding="utf-8",newline="") as f:
-        w=csv.writer(f);w.writerow(["time_hil_us","relative_s","d1_pc7","b1_pc13"])
-        w.writerows((t,(t-ts[0])/1e6,a,b) for t,a,b in zip(ts,d["samples"],d["reference_samples"]))
+        w=csv.writer(f)
+        if reference:
+            w.writerow(["time_hil_us","relative_s","d1_pc7","b1_pc13"])
+            w.writerows((t,(t-ts[0])/1e6,a,b) for t,a,b in zip(ts,d["samples"],d["reference_samples"]))
+        else:
+            w.writerow(["time_hil_us","relative_s","d1_pc7"])
+            w.writerows((t,(t-ts[0])/1e6,a) for t,a in zip(ts,d["samples"]))
+
 
 class D1Monitor(QtWidgets.QDialog):
     def __init__(self,port=None,parent=None):
@@ -43,11 +50,16 @@ class D1Monitor(QtWidgets.QDialog):
         QPushButton:disabled{color:#7a8a99;border-color:#35495b}
         """)
         outer=QtWidgets.QVBoxLayout(self)
-        title=QtWidgets.QLabel("Analyseur logique — entrée D1 / référence B1")
+        self.title=title=QtWidgets.QLabel("Analyseur logique — entrée D1 / référence B1")
         title.setStyleSheet("font-size:20px;font-weight:bold")
         outer.addWidget(title)
-        warning=QtWidgets.QLabel("HIL seule · PC7 et PC13 reliés via 1–4,7 kΩ · aucune sortie activée.\nÉchantillons réels à cadence série ; transitions exactes non mesurées.")
+        self.warning=warning=QtWidgets.QLabel("HIL seule · PC7 et PC13 reliés via 1–4,7 kΩ · aucune sortie activée.\nÉchantillons réels à cadence série ; transitions exactes non mesurées.")
         warning.setWordWrap(True);outer.addWidget(warning)
+        self.mode=QtWidgets.QComboBox();self.mode.addItems(["Pré-recette HIL — D1 / B1","DUT — observation seule (interface protégée vérifiée)"])
+        outer.addWidget(self.mode)
+        self.confirm=QtWidgets.QCheckBox("Je confirme que la voie protégée D1 a été vérifiée et que la liaison locale B1 est retirée.")
+        self.confirm.setStyleSheet("color:#e3bd65")
+        self.confirm.setVisible(False);outer.addWidget(self.confirm)
         toolbar=QtWidgets.QHBoxLayout();outer.addLayout(toolbar)
         self.port=QtWidgets.QComboBox();toolbar.addWidget(self.port,1)
         self.refresh=QtWidgets.QPushButton("Ports");toolbar.addWidget(self.refresh)
@@ -60,7 +72,7 @@ class D1Monitor(QtWidgets.QDialog):
         axis=self.plot.getAxis("left");axis.setWidth(74);axis.setStyle(textFillLimits=[(0,1.0)])
         legend=QtWidgets.QHBoxLayout()
         dlabel=QtWidgets.QLabel("● PC7 — D1");dlabel.setStyleSheet("color:#38bdf8;font-weight:bold")
-        blabel=QtWidgets.QLabel("● PC13 — B1");blabel.setStyleSheet("color:#4ade80;font-weight:bold")
+        self.blabel=blabel=QtWidgets.QLabel("● PC13 — B1");blabel.setStyleSheet("color:#4ade80;font-weight:bold")
         legend.addWidget(dlabel);legend.addWidget(blabel);legend.addStretch()
         outer.addLayout(legend)
         self.dcurve=self.plot.plot([],[],pen=pg.mkPen("#38bdf8",width=2),symbol="o",symbolSize=3,symbolBrush="#38bdf8",name="PC7 — D1",stepMode="left")
@@ -74,7 +86,25 @@ class D1Monitor(QtWidgets.QDialog):
         self.port.currentIndexChanged.connect(self.update_controls)
         self.start.clicked.connect(self.capture);self.stop.clicked.connect(self.cancel)
         self.csv.clicked.connect(self.export_csv);self.json.clicked.connect(self.export_json)
+        self.mode.currentIndexChanged.connect(self.change_source)
+        self.confirm.toggled.connect(self.update_controls)
         self.refresh_ports(port);self.update_controls()
+
+    def is_reference(self):return self.mode.currentIndex()==0
+
+    def change_source(self):
+        if self.worker is not None:return
+        self.report=None;self.times=[];self.d1=[];self.b1=[]
+        self.dcurve.setData([],[]);self.bcurve.setData([],[])
+        ref=self.is_reference();self.confirm.setChecked(False);self.confirm.setVisible(not ref)
+        self.bcurve.setVisible(ref);self.blabel.setVisible(ref)
+        self.plot.setYRange(-.25,3.25 if ref else 1.25,padding=0)
+        self.plot.getAxis("left").setTicks([[(0,"D1 = 0"),(1,"D1 = 1")]+([(2,"B1 = 0"),(3,"B1 = 1")] if ref else [])])
+        self.title.setText("Analyseur logique — entrée D1 / référence B1" if ref else "Analyseur logique — signal DUT sur D1")
+        self.warning.setText("HIL seule · PC7 et PC13 reliés via 1–4,7 kΩ · aucune sortie activée.\nÉchantillons réels à cadence série ; transitions exactes non mesurées." if ref else "Lecture seule · interface protégée D1 qualifiée requise · aucune sortie activée.\nObservation du signal, pas validation du programme étudiant.")
+        self.levels.setText("D1 : —   |   B1 : —" if ref else "D1 : —")
+        self.status.setText("Sélectionnez la source et lancez la capture.")
+        self.update_controls()
 
     def refresh_ports(self,preferred=None):
         selected=preferred or self.port.currentData()
@@ -93,18 +123,19 @@ class D1Monitor(QtWidgets.QDialog):
     def update_controls(self):
         busy=self.worker is not None
         self.port.setEnabled(not busy);self.refresh.setEnabled(not busy);self.count.setEnabled(not busy)
-        self.start.setEnabled(not busy and bool(self.port.currentData()))
+        self.mode.setEnabled(not busy);self.confirm.setEnabled(not busy)
+        self.start.setEnabled(not busy and bool(self.port.currentData()) and (self.is_reference() or self.confirm.isChecked()))
         self.stop.setEnabled(busy)
         available=not busy and self.report is not None and bool(self.report.get("d1",{}).get("time_us"))
         self.csv.setEnabled(available);self.json.setEnabled(not busy and self.report is not None)
 
     def capture(self):
-        if self.worker is not None or not self.port.currentData():return
+        if self.worker is not None or not self.port.currentData() or (not self.is_reference() and not self.confirm.isChecked()):return
         self.times=[];self.d1=[];self.b1=[];self.report=None
         self.dcurve.setData([],[]);self.bcurve.setData([],[])
-        self.levels.setText("D1 : —   |   B1 : —")
-        self.status.setText("Capture en cours — appuyer et relâcher B1.")
-        self.worker=CaptureWorker(self.port.currentData(),self.count.value(),self)
+        self.levels.setText("D1 : —   |   B1 : —" if self.is_reference() else "D1 : —")
+        self.status.setText("Capture en cours — appuyer et relâcher B1." if self.is_reference() else "Observation D1 en cours — aucune commande envoyée à la DUT.")
+        self.worker=CaptureWorker(self.port.currentData(),self.count.value(),self,reference=self.is_reference())
         self.worker.sample.connect(self.accept_sample)
         self.worker.done.connect(self.capture_done);self.worker.failed.connect(self.capture_failed)
         self.worker.finished.connect(self.worker_finished)
@@ -113,16 +144,19 @@ class D1Monitor(QtWidgets.QDialog):
     @QtCore.Slot(object)
     def accept_sample(self,sample):
         t,d,b=sample
-        self.times.append(t);self.d1.append(d);self.b1.append(b)
+        self.times.append(t);self.d1.append(d)
+        if b is not None:self.b1.append(b)
         x=[(v-self.times[0])/1e6 for v in self.times]
-        self.dcurve.setData(x,self.d1);self.bcurve.setData(x,[v+2 for v in self.b1])
-        self.levels.setText(f"D1 : {d}   |   B1 : {b}   |   {len(x)}/{self.count.value()} échantillons")
+        self.dcurve.setData(x,self.d1)
+        if b is not None:self.bcurve.setData(x,[v+2 for v in self.b1])
+        self.levels.setText(f"D1 : {d}"+(f"   |   B1 : {b}" if b is not None else "")+f"   |   {len(x)}/{self.count.value()} échantillons")
 
     @QtCore.Slot(object)
     def capture_done(self,report):
         self.report=report;d=report.get("d1",{})
         if report.get("error"):self.status.setText("Erreur : "+report["error"])
         elif report.get("cancelled"):self.status.setText(f"Capture interrompue — {report['completed']} échantillons.")
+        elif d.get("mode")=="dut_observation":self.status.setText(f"OBSERVATION · {report['completed']}/{report['requested']} · {d.get('stable_transitions')} transitions stables · aucun verdict étudiant")
         else:self.status.setText(f"{d.get('verdict')} · {report['completed']}/{report['requested']} · Accord {d.get('agreement_pct')} % · {d.get('stable_transitions')} transitions D1")
 
     @QtCore.Slot(str)

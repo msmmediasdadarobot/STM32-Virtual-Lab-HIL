@@ -16,3 +16,11 @@ python -m stm32_hil.d1_monitor --port /dev/cu.usbmodem1203
 
 ## Interprétation
 Les signaux constituent des lectures numériques réelles échantillonnées par requêtes HELLO/CAPS. Les segments en escalier ne déterminent pas l'instant exact des transitions. L'instrument n'est pas un oscilloscope analogique ni un analyseur haute fréquence. La comparaison D1/B1 vérifie la liaison résistive locale, pas une DUT. Le banc de laboratoire reste verrouillé ; aucun ARM, START ou SET n'est envoyé.
+
+## Observation indépendante de la DUT (PC 0.11.0)
+
+Le sélecteur de mode propose « DUT — observation seule (interface protégée vérifiée) ». L'instrument affiche uniquement D1 (PC7), indépendamment de B1. Le bouton Capturer est verrouillé tant que l'opérateur n'a pas confirmé l'interface protégée vérifiée. Cette confirmation ne constitue pas une mesure électrique ni une qualification automatique.
+
+Avant tout raccordement, appliquer les [conditions de préparation](preparation_dut_d1.md). Tant qu'elles ne sont pas remplies, laisser la DUT déconnectée et utiliser uniquement la pré-recette HIL.
+
+Une capture complète produit le statut OBSERVATION, les échantillons, le temps relatif et le nombre de transitions stables, sans verdict de conformité du programme étudiant. Le CSV contient time_hil_us, relative_s, d1_pc7 ; le JSON identifie le mode dut_observation. La cadence série ne permet pas de mesurer précisément les fronts rapides. Aucun stimulus ni commande ARM/START/SET n'est envoyé.

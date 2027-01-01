@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.10.1 : simulation locale et diagnostic série.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.11.0 : simulation locale, diagnostic série et observation D1.
 
 ## Démarrage
 
@@ -34,7 +34,7 @@ Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la
 | 07 | ADC : conversion |
 | 08 | DAC : génération analogique |
 
-La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel est limité à la découverte et au diagnostic HELLO/CAPS. Aucun câblage ni commande de sortie n'est autorisé sur ce MVP.
+La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel reste limité au diagnostic HELLO/CAPS et à la lecture D1. Les sorties de laboratoire sont verrouillées ; toute liaison DUT exige une interface protégée et vérifiée.
 
 ## Premier essai matériel (HIL seule)
 
@@ -85,3 +85,5 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Pré-recette D1 PC7 v0.9.0](docs/essai_d1_hil.md), [image HEX](firmware/HIL_L476RG/images/hil_d1_v0.9.0.hex), [contrôle qualité](reports/controle_qualite_0.9.md). HIL seule ; aucun raccordement DUT avant qualification.
 
 - [Analyseur logique réel D1](docs/analyseur_d1.md) (application PC 0.10.0, firmware HIL 0.9.0 inchangé), [rapport qualité](reports/controle_qualite_0.10.md). Lecture seule.
+
+- [Observation DUT sur D1](docs/analyseur_d1.md) (PC 0.11.0), [préparation électrique](docs/preparation_dut_d1.md), [contrôle qualité](reports/controle_qualite_0.11.md). Firmware HIL 0.9.0 inchangé ; aucun code DUT fourni.

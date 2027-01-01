@@ -24,7 +24,7 @@ def probe(port: str, timeout=2.0, serial_factory=None):
                     return obj
     raise TimeoutError("Aucune réponse CAPS compatible (liaison fermée).")
 
-def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False, d1=False, on_sample=None, cancelled=None):
+def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False, d1=False, on_sample=None, cancelled=None, d1_reference=True):
     """Sequential read-only HELLO/CAPS checks on one connection; no automatic retries.
     The v1 CAPS transmitter counter is independent of the HELLO request counter.
     """
@@ -40,7 +40,7 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
             "roundtrip_ms":None,"error":None}
     times=[]; previous_seq=None
     if sum(map(bool,(gpio,adc,d1)))>1:raise ValueError("Un seul diagnostic à la fois")
-    if d1:report["d1"]={"pin":"PC7","reference_pin":"PC13","samples":[],"reference_samples":[],"time_us":[],"mismatches":0,"stable_transitions":0,"verdict":"INCONCLUSIF"}
+    if d1:report["d1"]={"pin":"PC7","mode":"preflight" if d1_reference else "dut_observation","reference_pin":"PC13" if d1_reference else None,"samples":[],"reference_samples":[],"time_us":[],"mismatches":0 if d1_reference else None,"stable_transitions":0,"verdict":"INCONCLUSIF"}
     if adc:report["adc"]={"channel":"ADC1_IN0_VREFINT","raw":[],"calibration":None,"vref_plus_mv":[],"verdict":"INCONCLUSIF"}
     if gpio:report["gpio"]={"pin":"PC13","samples":[],"transitions":0,"stable_transitions":0,"verdict":"INCONCLUSIF"}
     try:
@@ -105,13 +105,14 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                 if report["hil"] is not None and caps!=report["hil"]:
                     raise ProtocolError("CAPS modifiée pendant la campagne")
                 if d1:
-                    d["samples"].append(raw);d["reference_samples"].append(ref);d["time_us"].append(answer.time_us)
-                    d["mismatches"]+=int(raw!=ref)
+                    d["samples"].append(raw);d["time_us"].append(answer.time_us)
+                    if d1_reference:
+                        d["reference_samples"].append(ref);d["mismatches"]+=int(raw!=ref)
                 previous_seq=answer.seq
                 report["hil"]=caps
                 report["completed"]=n
                 times.append((time.monotonic()-start)*1000)
-                if d1 and on_sample is not None:on_sample(answer.time_us,raw,ref)
+                if d1 and on_sample is not None:on_sample(answer.time_us,raw,ref if d1_reference else None)
                 if n<count:time.sleep(interval)
     except (OSError,ValueError,TimeoutError) as exc:
         report["error"]=str(exc)
@@ -128,11 +129,15 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
             runs=[level for level,group in groupby(values) if sum(1 for _ in group)>=3]
             return sum(a!=b for a,b in zip(runs,runs[1:]))
         d["stable_transitions"]=stable_edges(d["samples"])
-        d["reference_transitions"]=stable_edges(d["reference_samples"])
-        d["agreement_pct"]=round(100*(len(d["samples"])-d["mismatches"])/len(d["samples"]),2) if d["samples"] else None
-        if (report["completed"]==count and report["error"] is None and d["stable_transitions"]>=2
-            and d["reference_transitions"]>=2 and d["agreement_pct"]>=95):
-            d["verdict"]="PASS"
+        if d1_reference:
+            d["reference_transitions"]=stable_edges(d["reference_samples"])
+            d["agreement_pct"]=round(100*(len(d["samples"])-d["mismatches"])/len(d["samples"]),2) if d["samples"] else None
+            if (report["completed"]==count and report["error"] is None and d["stable_transitions"]>=2
+                and d["reference_transitions"]>=2 and d["agreement_pct"]>=95):
+                d["verdict"]="PASS"
+        else:
+            d["reference_transitions"]=None;d["agreement_pct"]=None
+            if report["completed"]==count and report["error"] is None:d["verdict"]="OBSERVATION"
     if adc and report["adc"]["vref_plus_mv"]:
         a=report["adc"];v=a["vref_plus_mv"]
         a["summary_mv"]={"min":min(v),"mean":round(mean(v),2),"max":max(v),"span":round(max(v)-min(v),2)}
