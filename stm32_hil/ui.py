@@ -173,6 +173,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.connect=QtWidgets.QPushButton("Identifier HIL (HELLO)"); pvl.addWidget(self.connect)
         self.capture_d1=QtWidgets.QPushButton("Analyseur réel D1"); pvl.addWidget(self.capture_d1)
         self.capture_buffered=QtWidgets.QPushButton("Analyseur tamponné B1 — 1 kHz"); pvl.addWidget(self.capture_buffered)
+        self.pwm_measure=QtWidgets.QPushButton("Mesure PWM matérielle — recette"); pvl.addWidget(self.pwm_measure)
         self.tp02_real=QtWidgets.QPushButton("Recette protégée TP02"); pvl.addWidget(self.tp02_real)
         self.real_result=label("Aucun port ouvert.","subtle",True); pvl.addWidget(self.real_result)
         rv.addWidget(self.port_panel)
@@ -196,10 +197,11 @@ class LabWindow(QtWidgets.QMainWindow):
         self.connect.clicked.connect(self.do_probe)
         self.capture_d1.clicked.connect(self.open_d1_monitor)
         self.capture_buffered.clicked.connect(self.open_buffered_monitor)
+        self.pwm_measure.clicked.connect(self.open_pwm_monitor)
         self.tp02_real.clicked.connect(self.open_tp02_monitor)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log(f"MVP {__version__} prêt. Mode réel : diagnostic D1, acquisition B1 tamponnée et recette TP02 protégée.")
+        self.add_log(f"MVP {__version__} prêt. Mode réel : diagnostic D1, acquisition B1 tamponnée, mesure PWM et recette TP02 protégée.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
@@ -262,6 +264,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.refresh.setEnabled(self.worker is None)
         self.capture_d1.setEnabled((not sim) and self.worker is None and self.port.count()>0)
         self.capture_buffered.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
+        self.pwm_measure.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
         self.tp02_real.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
 
     def arm_session(self):
@@ -410,6 +413,13 @@ class LabWindow(QtWidgets.QMainWindow):
         if not self.is_real() or self.worker is not None or not self.port.currentData():return
         from .buffered_monitor import BufferedMonitor
         dialog=BufferedMonitor(self.port.currentData(),self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def open_pwm_monitor(self):
+        if not self.is_real() or self.worker is not None or not self.port.currentData():return
+        from .pwm_monitor import PWMMonitor
+        dialog=PWMMonitor(self.port.currentData(),self)
         dialog.exec()
         dialog.deleteLater()
 
