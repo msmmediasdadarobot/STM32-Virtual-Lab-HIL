@@ -9,7 +9,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import UC_ARM_REG_SP
 from stm32_hil.protocol import Frame,Kind,Decoder
 
-def boot(image,requests,gpio_levels=None,led=False,pwm=False):
+def boot(image,requests,gpio_levels=None,led=False,pwm=False,adc=False):
     b=Path(image).read_bytes()
     sp,pc=struct.unpack_from("<II",b)
     assert sp==0x20018000 and pc&1 and 0x08000000<=pc<0x08000000+len(b)
@@ -20,6 +20,10 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False):
     u.mem_map(0x40000000,0x30000)
     u.mem_map(0x48000000,0x1000)
     u.mem_map(0xe000e000,0x2000)
+    if adc:
+        u.mem_map(0x50040000,0x1000)
+        u.mem_map(0x1fff7000,0x1000)
+        u.mem_write(0x1fff75aa,struct.pack("<H",1650))
     u.reg_write(UC_ARM_REG_SP,sp)
     original_moder=0xABFFFFFF
     def put(a,v):u.mem_write(a,struct.pack("<I",v))
@@ -37,6 +41,15 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False):
             put(address,(get(address)&~12)|((get(address)&3)<<2))
         elif address==0x4000441c:
             put(address,(3<<21)|(1<<7)|((1<<5) if queue else 0))
+        elif adc and address==0x50040008:
+            if get(address)&(1<<31):put(address,get(address)&~(1<<31))
+        elif adc and address==0x50040000:
+            cr=get(0x50040008)
+            put(address,(1 if cr&1 else 0)|(4 if cr&4 else 0))
+        elif adc and address==0x50040040:
+            assert get(0x50040308)==((2<<16)|(1<<22))
+            assert get(0x50040014)==7 and get(0x50040030)==0 and get(0x5004000c)==0
+            put(address,1500);put(0x50040008,get(0x50040008)&~4)
         elif address==0x48000810:
             assert levels,"Unexpected PC13 read"
             put(address,levels.popleft()<<13)
@@ -80,6 +93,16 @@ def boot(image,requests,gpio_levels=None,led=False,pwm=False):
     return decoded
 
 if __name__=="__main__":
+    if len(sys.argv)>2 and sys.argv[2]=="--adc":
+        req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
+        req.extend(Frame.json(Kind.HELLO,i,{"diagnostic":"adc_vrefint"}).encode() for i in (2,3,4))
+        req.extend([Frame(Kind.ARM,5).encode(),Frame(Kind.STOP,6).encode()])
+        result=boot(sys.argv[1],req,[],adc=True)
+        assert result[0].object()["firmware"]=="0.7.0-adc"
+        assert all(r.object()["adc_raw"]==1500 and r.object()["vrefint_cal"]==1650 and r.object()["physical_outputs"] is False for r in result[1:4])
+        assert result[-2].kind==Kind.NACK and result[-1].kind==Kind.ACK
+        print("PASS: Cortex-M4 ADC1 VREFINT register setup, mocked calibration/ADC conversions, ARM refused")
+        raise SystemExit(0)
     if len(sys.argv)>2 and sys.argv[2]=="--pwm":
         req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
         for d in (25,50,75):

@@ -23,3 +23,6 @@ SHA256 binaire : adf45644f116b59ee7c3656f39c36d6f730095a1247cef9d4869cf438e76d4c
 - Le SET diagnostic n'est jamais rejoué automatiquement par le client ; le protocole diagnostic ne garantit pas l'idempotence des doublons retardés.
 - Aucun canal de laboratoire, firmware universel qualifié, code DUT, ADC/DAC réel ou raccordement HIL-DUT n'est livré par ce jalon.
 - Contrôle de développement distinct, pas certification par organisme tiers.
+
+## Recette physique — 1 janvier 2027
+Le journal opérateur confirme 0.6.0-pwm, hil_pwm_test_ok, 3/3 rapports cycliques (25, 50, 75 %), registers_ok=true et auto_released=true pour chacun, stop_ack=true, error=null, hello_attempts=1. L'opérateur indique une variation de la LED sur la HIL. La mesure électrique de fréquence, de rapport cyclique et de durée reste à réaliser. Deux tentatives initiales ont échoué avant SET (aucune réponse HELLO, 0/3) ; après un diagnostic simple réussi, la campagne active est passée. La cause exacte du timeout initial n'est pas établie. En cas de récidive, vérifier le port, le démarrage du firmware et exécuter d'abord le diagnostic simple.

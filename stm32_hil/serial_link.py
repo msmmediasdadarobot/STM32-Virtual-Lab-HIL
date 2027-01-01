@@ -24,7 +24,7 @@ def probe(port: str, timeout=2.0, serial_factory=None):
                     return obj
     raise TimeoutError("Aucune réponse CAPS compatible (liaison fermée).")
 
-def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False):
+def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=.05, gpio=False, adc=False):
     """Sequential read-only HELLO/CAPS checks on one connection; no automatic retries.
     The v1 CAPS transmitter counter is independent of the HELLO request counter.
     """
@@ -39,6 +39,8 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
     report={"requested":count,"attempted":0,"completed":0,"hil":None,
             "roundtrip_ms":None,"error":None}
     times=[]; previous_seq=None
+    if gpio and adc:raise ValueError("Un seul diagnostic à la fois")
+    if adc:report["adc"]={"channel":"ADC1_IN0_VREFINT","raw":[],"calibration":None,"vref_plus_mv":[],"verdict":"INCONCLUSIF"}
     if gpio:report["gpio"]={"pin":"PC13","samples":[],"transitions":0,"stable_transitions":0,"verdict":"INCONCLUSIF"}
     try:
         with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
@@ -47,7 +49,7 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
             for n in range(1,count+1):
                 report["attempted"]=n
                 start=time.monotonic()
-                request={"diagnostic":"gpio_input"} if gpio else {"client":"STM32 Virtual Lab HIL","version":1}
+                request={"diagnostic":"adc_vrefint"} if adc else ({"diagnostic":"gpio_input"} if gpio else {"client":"STM32 Virtual Lab HIL","version":1})
                 payload=Frame.json(Kind.HELLO,n,request,flags=1).encode()
                 if link.write(payload)!=len(payload):
                     raise ProtocolError("Écriture série partielle")
@@ -78,6 +80,16 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
                     levels=report["gpio"]["samples"]
                     if levels and levels[-1]!=raw:report["gpio"]["transitions"]+=1
                     levels.append(raw)
+                if adc:
+                    raw=caps.pop("adc_raw",None);cal=caps.pop("vrefint_cal",None)
+                    if (caps.get("firmware")!="0.7.0-adc" or caps.get("diagnostic_adc")!="ADC1_IN0_VREFINT"
+                        or caps.get("lab_outputs_enabled") is not False or caps.get("adc_error") is not None
+                        or type(raw) is not int or not 1<=raw<=4095
+                        or type(cal) is not int or not 1400<=cal<=1850):
+                        raise ProtocolError("ADC VREFINT : échantillon ou calibration invalide")
+                    a=report["adc"]
+                    if a["calibration"] not in (None,cal):raise ProtocolError("Calibration VREFINT modifiée")
+                    a["calibration"]=cal;a["raw"].append(raw);a["vref_plus_mv"].append(round(3000*cal/raw,2))
                 if report["hil"] is not None and caps!=report["hil"]:
                     raise ProtocolError("CAPS modifiée pendant la campagne")
                 previous_seq=answer.seq
@@ -93,6 +105,11 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
         report["gpio"]["stable_transitions"]=sum(a!=b for a,b in zip(valid_runs,valid_runs[1:]))
         if report["completed"]==count and report["error"] is None and report["gpio"]["stable_transitions"]>=2:
             report["gpio"]["verdict"]="PASS"
+    if adc and report["adc"]["vref_plus_mv"]:
+        a=report["adc"];v=a["vref_plus_mv"]
+        a["summary_mv"]={"min":min(v),"mean":round(mean(v),2),"max":max(v),"span":round(max(v)-min(v),2)}
+        if report["completed"]==count and report["error"] is None and all(2800<=x<=3600 for x in v) and max(v)-min(v)<=50:
+            a["verdict"]="PASS"
     if times:
         report["roundtrip_ms"]={k:round(v,3) for k,v in (("min",min(times)),("mean",mean(times)),("max",max(times)))}
     return report

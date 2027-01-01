@@ -49,3 +49,6 @@ Pour la HIL seule, SET avec JSON compact `{"diagnostic":"led_pulse","isolated":t
 
 ## Extension PWM diagnostic 0.6
 Firmware 0.6.0-pwm, diagnostic_pwm=TIM2_CH1_PA5. SET canonique : `{"diagnostic":"pwm_led","duty_pct":25,"isolated":true}` (25, 50 ou 75 seulement), durée nominale fixe 1200 ms. ACK corrélé : duty_pct, frequency_hz_nominal=1000, duration_ms=1200, registers_ok=true. CAPS physical_outputs=true pendant l'activation isolée ; qualified=false, lab_outputs_enabled=false invariants. STOP et expiration désactivent TIM2/PA5. Aucune commande de laboratoire ni ARM autorisée. HIL seule obligatoire.
+
+## Extension ADC diagnostic 0.7
+Firmware 0.7.0-adc, diagnostic_adc=ADC1_IN0_VREFINT, aucune sortie active. HELLO canonique `{"diagnostic":"adc_vrefint"}` renvoie CAPS avec adc_raw et vrefint_cal (codes 12 bits) ou adc_error=ADC_NOT_READY. La tension estimée VREF+ (mV) est calculée côté PC : 3000 × vrefint_cal/adc_raw. ARM et SET sont refusés.

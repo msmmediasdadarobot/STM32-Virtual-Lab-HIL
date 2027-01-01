@@ -101,6 +101,43 @@ static bool wait_mask(volatile uint32_t *reg,uint32_t mask,uint32_t value){
  for(uint32_t i=0;i<1000000u;i++)if((*reg&mask)==value)return true;
  return false;
 }
+#ifdef HIL_ADC_DIAGNOSTIC
+/* ADC1 VREFINT only, no pin or DAC configured. Synchronous HCLK/2 = 8 MHz.
+   RM0351 ADC registers; DS10198 factory calibration and timing. */
+#define ADC_ISR REG32(0x50040000u)
+#define ADC_CR REG32(0x50040008u)
+#define ADC_CFGR REG32(0x5004000cu)
+#define ADC_SMPR1 REG32(0x50040014u)
+#define ADC_SQR1 REG32(0x50040030u)
+#define ADC_DR REG32(0x50040040u)
+#define ADC_CCR REG32(0x50040308u)
+static bool adc_ready,adc_failed;
+static bool adc_vrefint(uint16_t *raw,uint16_t *cal){
+ if(adc_failed)return false;
+ if(!adc_ready){
+  RCC_AHB2ENR|=1u<<13;(void)RCC_AHB2ENR;
+  ADC_CCR=(2u<<16)|(1u<<22); /* CKMODE HCLK/2, VREFEN */
+  ADC_CR=0;ADC_CR=1u<<28; /* exit DEEPPWD; ADVREGEN */
+  /* Conservative bounded delay >20 us at HSI16; each iteration >=1 cycle. */
+  for(volatile unsigned i=0;i<1600u;i++){}
+  ADC_CR|=1u<<31; /* single-ended self-calibration */
+  if(!wait_mask(&ADC_CR,1u<<31,0))goto fail;
+  for(volatile unsigned i=0;i<1600u;i++){}
+  ADC_CFGR=0;ADC_SMPR1=7u;ADC_SQR1=0; /* 12-bit, 640.5 cycles, SQ1=0 */
+  ADC_ISR=1u;ADC_CR|=1u;
+  if(!wait_mask(&ADC_ISR,1u,1u))goto fail;
+  for(volatile unsigned i=0;i<1600u;i++){}
+  adc_ready=true;
+ }
+ ADC_ISR=(1u<<2)|(1u<<3)|(1u<<4);
+ ADC_CR|=1u<<2;
+ if(!wait_mask(&ADC_ISR,1u<<2,1u<<2)||(ADC_ISR&(1u<<4)))goto fail;
+ *raw=(uint16_t)(ADC_DR&0xffffu);
+ *cal=*(volatile const uint16_t *)(uintptr_t)0x1fff75aau;
+ return *raw>0&&*raw<=4095&&*cal>0&&*cal<=4095;
+ fail:adc_failed=true;return false;
+}
+#endif
 static bool initialize(void){
  /* Set flash wait states conservatively, system clock to HSI16. */
  FLASH_ACR=(FLASH_ACR&~7u)|1u;
@@ -116,6 +153,9 @@ static bool initialize(void){
  GPIOC_MODER&=~(3u<<26);
  GPIOC_PUPDR&=~(3u<<26);
  hil_set_gpio_reader(&core,read_button);
+#ifdef HIL_ADC_DIAGNOSTIC
+ hil_set_adc_reader(&core,adc_vrefint);
+#endif
 #ifdef HIL_LED_PULSE_DIAGNOSTIC
  hil_set_led_driver(&core,led_pulse);
 #endif

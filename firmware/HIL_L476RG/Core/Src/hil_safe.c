@@ -22,6 +22,12 @@ void hil_init(hil_safe_t *s,hil_disable_fn fn,void *context){
 void hil_set_gpio_reader(hil_safe_t *s,hil_gpio_read_fn fn){s->gpio_read=fn;}
 void hil_set_led_driver(hil_safe_t *s,hil_led_pulse_fn fn){s->led_pulse=fn;}
 void hil_set_pwm_driver(hil_safe_t *s,hil_pwm_fn fn){s->pwm=fn;}
+void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
+static size_t append_uint(uint8_t *dst,uint16_t v){
+ uint8_t d[5];size_t n=0,k=0;do{d[n++]=(uint8_t)(48+v%10u);v/=10u;}while(v);
+ while(n)dst[k++]=d[--n];
+ return k;
+}
 void hil_fault(hil_safe_t *s){isolate(s);s->state=HIL_FAULT;s->have_session=false;}
 void hil_tick(hil_safe_t *s,uint64_t now){
  if(s->led_active&&(now<s->led_start_us||now-s->led_start_us>=s->active_duration_us))isolate(s);
@@ -48,12 +54,24 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
      "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.6.0-pwm\",\"qualified\":false,\"channels\":[],\"physical_outputs\":true,\"diagnostic_gpio\":\"PC13\",\"diagnostic_pwm\":\"TIM2_CH1_PA5\",\"lab_outputs_enabled\":false":
      "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.6.0-pwm\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_pwm\":\"TIM2_CH1_PA5\",\"lab_outputs_enabled\":false";
    }
+   if(s->adc){
+    base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.7.0-adc\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_adc\":\"ADC1_IN0_VREFINT\",\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
    bool requested=exact_payload(in,query);
    if(requested){
     const char *field=",\"gpio_raw\":";
     size_t k=strlen(field);memcpy(out->data+n,field,k);n+=k;
     out->data[n++]=s->gpio_read()?'1':'0';
+   }
+   if(s->adc&&exact_payload(in,"{\"diagnostic\":\"adc_vrefint\"}")){
+    uint16_t raw=0,cal=0;
+    if(s->adc(&raw,&cal)&&raw>0&&raw<=4095&&cal>0&&cal<=4095){
+     const char *a=",\"adc_raw\":";size_t k=strlen(a);memcpy(out->data+n,a,k);n+=k;n+=append_uint(out->data+n,raw);
+     const char *b=",\"vrefint_cal\":";k=strlen(b);memcpy(out->data+n,b,k);n+=k;n+=append_uint(out->data+n,cal);
+    }else{
+     const char *e=",\"adc_error\":\"ADC_NOT_READY\"";size_t k=strlen(e);memcpy(out->data+n,e,k);n+=k;
+    }
    }
    out->data[n++]='}';out->type=HIL_CAPS;out->len=(uint16_t)n;return true;
   }
