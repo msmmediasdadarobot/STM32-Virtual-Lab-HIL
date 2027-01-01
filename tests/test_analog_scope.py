@@ -59,3 +59,20 @@ def test_missing_wave_timing():
     t=[i*1000 for i in range(COUNT)]
     assert summarize(t,[1024]*COUNT)["verdict"]=="FAIL"
     assert summarize([i*2000 for i in range(COUNT)],[1024 if i//50%2==0 else 3072 for i in range(COUNT)])["verdict"]=="FAIL"
+
+def test_rail_clipping_mains_and_vpp():
+    # Reproduce the class of fault without any operator-specific data.
+    t=[i*1000 for i in range(COUNT)]
+    a=[4095 if (i%20)<10 else 0 for i in range(COUNT)]
+    r=summarize(t,a)
+    assert r["verdict"]=="FAIL" and r["frequency_hz_nominal"]==50
+    assert r["mains_like_interference"] and r["vpp_nominal"]==3.3
+    assert r["sample_min_v_nominal"]==0 and r["sample_max_v_nominal"]==3.3
+    assert r["near_zero_count"]==500 and r["near_full_scale_count"]==500
+
+def test_inverted_phases_nonnegative_vpp():
+    t=[i*1000 for i in range(COUNT)]
+    a=[3072 if (i//50)%2==0 else 1024 for i in range(COUNT)]
+    r=summarize(t,a)
+    assert r["phase_delta_v_nominal"]<0 and r["vpp_nominal"]>0
+    assert r["verdict"]=="FAIL" and not r["mains_like_interference"]

@@ -45,7 +45,7 @@ class AnalogMonitor(QtWidgets.QDialog):
         self.curve=self.plot.plot([],[],pen=pg.mkPen("#38bdf8",width=1.3),symbol="o",symbolSize=3,symbolBrush="#38bdf8",symbolPen=None)
         self.status=QtWidgets.QLabel("Confirmer le montage local et sélectionner le port.")
         self.status.setWordWrap(True);outer.addWidget(self.status)
-        self.metrics=QtWidgets.QLabel("Bas : — · Haut : — · Vpp : — · Fréquence : —")
+        self.metrics=QtWidgets.QLabel("Min : — · Max : — · Vpp : — · Fréquence : —")
         self.metrics.setStyleSheet("color:#98d6e8");self.metrics.setWordWrap(True);outer.addWidget(self.metrics)
         note=QtWidgets.QLabel("Points ADC mesurés ; segments indicatifs entre points. Échelle 3,3 V nominale et horloge non étalonnées.")
         note.setWordWrap(True);outer.addWidget(note)
@@ -65,7 +65,7 @@ class AnalogMonitor(QtWidgets.QDialog):
 
     def clear_result(self):
         self.report=None;self.curve.setData([],[]);self.reset_zoom()
-        self.metrics.setText("Bas : — · Haut : — · Vpp : — · Fréquence : —")
+        self.metrics.setText("Min : — · Max : — · Vpp : — · Fréquence : —")
 
     def refresh_ports(self,preferred=None):
         selected=preferred or self.port.currentData()
@@ -101,7 +101,9 @@ class AnalogMonitor(QtWidgets.QDialog):
         s=r.get("summary")
         if s:
             freq="—" if s["frequency_hz_nominal"] is None else f"{s['frequency_hz_nominal']:.3f} Hz"
-            self.metrics.setText(f"Bas : {s['low_v_nominal']:.3f} V · Haut : {s['high_v_nominal']:.3f} V · Vpp : {s['vpp_nominal']:.3f} V · f : {freq} · {s['sample_rate_hz_nominal']:.2f} éch./s")
+            self.metrics.setText(f"Min : {s['sample_min_v_nominal']:.3f} V · Max : {s['sample_max_v_nominal']:.3f} V · Vpp : {s['vpp_nominal']:.3f} V · f : {freq} · {s['sample_rate_hz_nominal']:.2f} éch./s"
+                +f"\nMédianes des phases DAC bas/haut : {s['low_v_nominal']:.3f} / {s['high_v_nominal']:.3f} V · Proches des rails : {s['near_zero_count']+s['near_full_scale_count']}/{r['completed']}"
+                +("\nInterférence 50/60 Hz possible : contrôler la boucle résistive hors tension." if s["mains_like_interference"] else ""))
 
     @QtCore.Slot(str)
     def failed(self,msg):self.status.setText("Erreur : "+msg)

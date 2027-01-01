@@ -12,7 +12,7 @@ git pull
 python -m stm32_hil.diagnostics --port /dev/cu.usbmodem1203
 python -m stm32_hil.analog_scope --port /dev/cu.usbmodem1203 --isolated --report hil_analog_scope.json --csv hil_analog_scope.csv
 ```
-Confirmer le firmware 0.20.0-analog-scope avant d'exécuter. Attendre STOP. Puis ouvrir l'application PC 0.20.0, mode RÉEL diagnostic, **Oscilloscope analogique — recette**, confirmer le montage et cliquer **Capturer 1 s**. Alternative :
+Confirmer le firmware 0.20.0-analog-scope avant d'exécuter. Attendre STOP. Puis ouvrir l'application PC 0.20.1, mode RÉEL diagnostic, **Oscilloscope analogique — recette**, confirmer le montage et cliquer **Capturer 1 s**. Alternative :
 ```bash
 python -m stm32_hil.analog_monitor --port /dev/cu.usbmodem1203
 ```
@@ -22,3 +22,6 @@ Ne pas modifier le montage en cours d'essai. En cas de défaut débrancher USB a
 1 000 échantillons et dix pages consécutives sans erreur, timing 900–1 100 µs, moyenne 990–1 010 µs, plateaux ±120 codes hors 3 premiers points de chaque demi-période, 10 fronts montants/9 descendants au seuil 2048, fréquence nominale 9,9–10,1 Hz, sortie DAC relâchée et STOP confirmé. Tensions converties nominalement par 3,3 V × code/4095. Aucune calibration absolue. Affichage réel des points acquis, interpolation linéaire indicative. Pas de mesure de fronts rapides ou entrée DUT à ce stade. Les autres diagnostics nécessitent leurs images dédiées précédentes.
 
 Références : ST DS10198 Rev 11 tableau 16 (PA0 ADC12_IN5, PA4 DAC1_OUT1) ; UM1724 Rev 17 tableau 32 ; RM0351 GPIO ASCR, ADC, DAC, TIM2.
+
+## Diagnostic des valeurs incohérentes
+En cas de FAIL à 50 ou 60 Hz et près des rails, une entrée flottante est possible ; vérifier hors tension le repérage de CN7 (PA4 broche 32, PA0 broche 28, PA1 broche 30 entre elles), la continuité de la liaison, la résistance et les contacts. Ne pas conclure sans contrôle : un problème de sortie DAC est aussi possible. Le Vpp affiché en PC 0.20.1 est le max moins le min des échantillons ; les médianes des phases DAC bas/haut sont séparées. Le firmware 0.20.0 est inchangé.

@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.20.0 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.20.1 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
 
 ## Démarrage
 

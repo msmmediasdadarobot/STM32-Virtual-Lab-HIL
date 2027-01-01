@@ -27,11 +27,22 @@ def summarize(t,adc):
     timing=min(gaps)>=900 and max(gaps)<=1100 and 990<=avg<=1010
     levels=all(abs(v-1024)<=120 for v in low) and all(abs(v-3072)<=120 for v in high)
     wave_ok=len(rise)==10 and len(fall)==9 and frequency is not None and 9.9<=frequency<=10.1
+    min_code,max_code=min(adc),max(adc)
+    near_low=sum(v<=1 for v in adc);near_high=sum(v>=4094 for v in adc)
+    # Raw peak-to-peak is always nonnegative; phase medians describe the
+    # commanded DAC windows and need not be ordered if the loopback fails.
+    mains_like=(not levels and frequency is not None and
+                (49<=frequency<=51 or 59<=frequency<=61) and near_low+near_high>=COUNT//10)
     return dict(sample_count=COUNT,duration_s=t[-1]/1e6,sample_rate_hz_nominal=1e6/avg,
         min_gap_us=min(gaps),mean_gap_us=avg,max_gap_us=max(gaps),timing_ok=timing,
         low_code_median=median(low),high_code_median=median(high),levels_ok=levels,
         low_v_nominal=median(low)*3.3/4095,high_v_nominal=median(high)*3.3/4095,
-        vpp_nominal=(median(high)-median(low))*3.3/4095,
+        sample_min_code=min_code,sample_max_code=max_code,
+        sample_min_v_nominal=min_code*3.3/4095,sample_max_v_nominal=max_code*3.3/4095,
+        vpp_nominal=(max_code-min_code)*3.3/4095,
+        phase_delta_v_nominal=(median(high)-median(low))*3.3/4095,
+        near_zero_count=near_low,near_full_scale_count=near_high,
+        mains_like_interference=mains_like,
         frequency_hz_nominal=frequency,rising_edges=len(rise),falling_edges=len(fall),
         verdict="PASS" if timing and levels and wave_ok else "FAIL")
 
