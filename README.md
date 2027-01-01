@@ -60,6 +60,7 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Protocole PC–HIL](docs/protocol.md)
 - [Brochage de conception](hardware/pinout.json)
 - [Intégration du noyau firmware](firmware/HIL_L476RG/README.md)
+- [Recette intermédiaire HIL physique](reports/recette_HIL_v0.3.0.md)
 - [Contrôle qualité de la livraison 0.3](reports/controle_qualite_0.3.md)
 - [Contrôle qualité de la livraison 0.2](reports/controle_qualite_0.2.md)
 - [État du projet](PROJECT_STATUS.md)

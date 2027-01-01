@@ -24,3 +24,12 @@ def test_run_report(tmp_path,capsys):
     assert json.loads(dest.read_text())["status"]=="hil_diagnostic_ok"
     assert run(["--auto"],scan=scan,probe_fn=lambda p:{"qualified":True})==1
     assert "aucune activation" in capsys.readouterr().out
+
+def test_burst_report(tmp_path):
+    dest=tmp_path/"burst.json"
+    scan=lambda:inventory(lambda:[port("COM5",0x483)])
+    def repeat(p,n):
+        assert p=="COM5" and n==100
+        return {"requested":n,"completed":n,"hil":{"qualified":False,"physical_outputs":False},"error":None}
+    assert run(["--auto","--repeat","100","--report",str(dest)],scan=scan,repeat_fn=repeat)==0
+    assert json.loads(dest.read_text())["campaign"]["completed"]==100

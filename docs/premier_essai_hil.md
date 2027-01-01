@@ -30,6 +30,14 @@ Sous Windows : remplacer l'activation par `.\.venv\Scripts\Activate.ps1` (PowerS
 
 Le résultat attendu après flash est `status: hil_diagnostic_ok` et `firmware: 0.3.0-diagnostic`, avec `qualified: false` et `physical_outputs: false`. Une absence de port signifie que le VCP n'est pas détecté ; un timeout après détection signifie que la communication firmware n'a pas encore été établie. Ne pas câbler la DUT sur la seule base de ce résultat.
 
+Pour tester 100 dialogues successifs sur une seule connexion, lancer :
+
+```bash
+python -m stm32_hil.diagnostics --auto --repeat 100 --report hil_stabilite.json
+```
+
+La campagne s’arrête au premier échec, sans retry, et affiche completed, requested et roundtrip_ms (durées côté PC). Seul HELLO est envoyé. Aucune mise à jour de firmware n’est nécessaire pour cette extension PC.
+
 Le logiciel graphique permet aussi le diagnostic en sélectionnant RÉEL — diagnostic, le port de la HIL puis Identifier HIL (HELLO).
 
 ## Reproduire l'image

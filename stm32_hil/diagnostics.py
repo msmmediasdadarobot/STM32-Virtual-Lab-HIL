@@ -3,7 +3,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from .serial_link import probe
+from .serial_link import probe, probe_many
 
 def inventory(comports=None):
     if comports is None:
@@ -29,13 +29,16 @@ def choose(items, explicit=None, auto=False):
         return candidates[0]
     return None
 
-def run(argv=None, *, scan=inventory, probe_fn=probe):
+def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many):
     parser=argparse.ArgumentParser(description="STM32 Virtual Lab HIL — diagnostic USB, sans activation")
     group=parser.add_mutually_exclusive_group()
     group.add_argument("--port",help="Port HIL explicitement identifié")
     group.add_argument("--auto",action="store_true",help="Tester seulement si un seul candidat USB ST")
+    parser.add_argument("--repeat",type=int,default=1,help="Nombre de dialogues HELLO/CAPS (1–1000)")
     parser.add_argument("--report",type=Path,help="Enregistrer le résultat JSON localement")
     args=parser.parse_args(argv)
+    if not 1<=args.repeat<=1000:parser.error("--repeat doit être compris entre 1 et 1000")
+    if args.repeat>1 and not (args.port or args.auto):parser.error("--repeat nécessite --port ou --auto")
     report={"status":"inventory","ports":[],"hil":None}
     code=0
     try:
@@ -43,8 +46,16 @@ def run(argv=None, *, scan=inventory, probe_fn=probe):
         port=choose(items,args.port,args.auto)
         if port:
             report["selected_port"]=port
-            caps=probe_fn(port)
-            report["hil"]=caps
+            if args.repeat>1:
+                campaign=repeat_fn(port,args.repeat)
+                report["campaign"]=campaign
+                report["hil"]=campaign["hil"]
+                if campaign["error"] is not None or campaign["completed"]!=args.repeat:
+                    raise ValueError(campaign["error"] or "Campagne incomplète")
+                caps=campaign["hil"]
+            else:
+                caps=probe_fn(port)
+                report["hil"]=caps
             if caps.get("qualified") is not False or caps.get("physical_outputs") is not False:
                 raise ValueError("CAPS non conforme au diagnostic verrouillé (aucune activation envoyée)")
             report["status"]="hil_diagnostic_ok"

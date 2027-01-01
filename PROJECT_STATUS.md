@@ -9,7 +9,8 @@
 | L1 — machine de commande HIL et échanges Python–C | Testée sur fixture hôte |
 | L1 — adaptateur HAL diagnostic | Testé avec HAL fictif |
 | L1 — image ARM Cortex-M4 diagnostic | Compilée, contrôle statique et émulation réussis |
-| L1 — téléversement et essai VCP physique | À réaliser sur poste local |
+| L1 — téléversement et essai VCP physique | HELLO/CAPS validé sur macOS (preuve opérateur) |
+| L1 — stabilité USB sur 100 dialogues | Outil disponible ; essai physique à réaliser |
 | L1 — firmware actif, validation sur cartes | À réaliser |
 | Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |
