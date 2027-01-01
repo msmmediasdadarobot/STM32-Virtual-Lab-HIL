@@ -30,3 +30,16 @@ def test_window_full_workflow(app,tmp_path):
     assert not win.arm.isEnabled() and not win.start.isEnabled() and not win.export.isEnabled()
     assert win.last_snapshot is None
     win.mode.setCurrentIndex(0);win.close();app.processEvents()
+
+def test_capture_import(app,tmp_path,monkeypatch):
+    import json
+    path=tmp_path/"capture.json"
+    path.write_text(json.dumps(dict(profile="TP01",start_us=0,end_us=1000000,lost_events=0,events=[])))
+    monkeypatch.setattr(QtWidgets.QFileDialog,"getOpenFileName",lambda *a: (str(path),"JSON"))
+    win=LabWindow(tmp_path/"test.sqlite3")
+    win.mode.setCurrentIndex(1)
+    win.import_capture.click()
+    assert "CAPTURE IMPORTÉE" in win.log.toPlainText()
+    assert "INCONCLUSIF" in win.log.toPlainText()
+    assert not win.start.isEnabled()
+    win.close()

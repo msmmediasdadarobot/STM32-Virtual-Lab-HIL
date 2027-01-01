@@ -11,6 +11,7 @@ from .simulation import Simulation, State
 from .measurement import measure
 from .storage import export_csv, record_session
 from .validation import verify_reference
+from .blackbox import load_capture, evaluate
 from .serial_link import ports, probe
 
 STYLE = """
@@ -139,8 +140,9 @@ class LabWindow(QtWidgets.QMainWindow):
         controls.addWidget(self.window)
         self.export=QtWidgets.QPushButton("Exporter CSV")
         self.verify=QtWidgets.QPushButton("Tester modèle")
+        self.import_capture=QtWidgets.QPushButton("Analyser capture JSON")
         controls.addStretch()
-        controls.addWidget(self.export); controls.addWidget(self.verify)
+        controls.addWidget(self.export); controls.addWidget(self.verify); controls.addWidget(self.import_capture)
         cv.addLayout(controls)
         self.metrics=label("Mesures sur échantillons : —","subtle",True); cv.addWidget(self.metrics)
         self.log=QtWidgets.QPlainTextEdit(); self.log.setReadOnly(True); self.log.document().setMaximumBlockCount(80)
@@ -185,11 +187,12 @@ class LabWindow(QtWidgets.QMainWindow):
         self.window.currentIndexChanged.connect(self.redraw)
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
+        self.import_capture.clicked.connect(self.do_import_capture)
         self.refresh.clicked.connect(self.refresh_ports)
         self.connect.clicked.connect(self.do_probe)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log("MVP 0.1.0 prêt. Mode réel limité à HELLO/CAPS.")
+        self.add_log("MVP 0.2.0 prêt. Mode réel limité à HELLO/CAPS.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
@@ -348,6 +351,15 @@ class LabWindow(QtWidgets.QMainWindow):
                 export_csv(path,self.last_snapshot,self.sim.profile.id); self.add_log("CSV simulé exporté")
             except OSError as exc:
                 self.add_log(str(exc))
+
+    def do_import_capture(self):
+        path,_=QtWidgets.QFileDialog.getOpenFileName(self,"Analyser une capture logique externe","","JSON (*.json)")
+        if path:
+            try:
+                capture=load_capture(path); result=evaluate(capture)
+                self.add_log(f"CAPTURE IMPORTÉE (origine non authentifiée) · {capture.profile} · {result.status} · {result.detail}")
+            except (OSError,ValueError,TypeError) as exc:
+                self.add_log(f"Capture refusée : {exc}")
 
     def do_verify(self):
         if self.is_real(): return

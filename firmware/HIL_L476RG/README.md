@@ -15,3 +15,11 @@ Depuis la racine : `sh scripts/test_firmware_host.sh`.
 7. L'activation des périphériques applicatifs nécessite une implémentation et une campagne de validation distinctes.
 
 Ce noyau n'est pas un firmware flashable autonome. Aucun fichier .bin/.hex qualifié n'est livré.
+
+## Contrôleur et adaptateur 0.2
+
+- `hil_controller` : machine d'états et callbacks de qualification/configuration/stimuli/isolation. Démonstration uniquement via fixture hôte ; le code refuse de qualifier tout adaptateur non fixture.
+- `Target/hil_uart_adapter.[ch]` : adaptation HAL diagnostic sur USART2, avec RX bornée, extension de HAL_GetTick au-delà du wrap 32 bits et traitement d'erreur. Le noyau `hil_safe` reste utilisé ; il n'active aucune sortie.
+- `tests/fake_hal` : en-tête de test hôte, à exclure impérativement du projet cible.
+
+Pour CubeIDE, importer uniquement les sources Core et Target nécessaires, utiliser le vrai HAL généré pour STM32L476RG, initialiser USART2 et appeler `hil_uart_adapter_init(&adapter, &huart2, isolate_callback, context)` après mise en sécurité initiale matérielle. Vérifier son retour ; appeler `hil_uart_adapter_poll(&adapter)` dans la boucle principale de diagnostic. Le callback d'isolation est obligatoire et doit être implémenté pour le shield qualifié. Ne pas importer les fixtures hôtes dans le projet cible. Pas de fichier .ioc ni binaire cible validé ; aucun mode actif physique.
