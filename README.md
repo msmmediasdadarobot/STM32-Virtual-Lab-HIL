@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.14.0 : simulation locale, diagnostic série et observation D1.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.15.0 : simulation locale, diagnostic série et observation D1.
 
 ## Démarrage
 
@@ -93,3 +93,5 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Recette G1 locale HIL seule](docs/essai_g1_hil.md), [firmware 0.13.0](firmware/HIL_L476RG/images/hil_g1_loopback_v0.13.0.hex), [contrôle qualité](reports/controle_qualite_0.13.md). DUT déconnectée ; aucune sortie de laboratoire active en continu. Conserver le firmware 0.9.0 pour l'observation DUT habituelle.
 
 - [TP02 — recette bidirectionnelle protégée](docs/essai_tp02_protege.md), [firmware 0.14.0](firmware/HIL_L476RG/images/hil_tp02_pulse_v0.14.0.hex), [contrôle qualité](reports/controle_qualite_0.14.md). Impulsion fixe, trois lectures de retour ; aucun autre canal activé. Ne pas relier les cartes avant validation électrique des deux voies.
+
+- [Évaluation D1 hors ligne](docs/blackbox.md) (PC 0.15.0), [contrôle qualité](reports/controle_qualite_0.15.md) : import d'exports D1, calcul des bornes de fréquence/duty par cycle, distinction qualification lente et TP01 contractuel. Aucun accès matériel requis.

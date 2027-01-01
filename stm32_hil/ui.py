@@ -12,6 +12,7 @@ from .measurement import measure
 from .storage import export_csv, record_session
 from .validation import verify_reference
 from .blackbox import load_capture, evaluate
+from .sampled_validation import read_report
 from .serial_link import ports, probe
 
 STYLE = """
@@ -362,6 +363,18 @@ class LabWindow(QtWidgets.QMainWindow):
         path,_=QtWidgets.QFileDialog.getOpenFileName(self,"Analyser une capture logique externe","","JSON (*.json)")
         if path:
             try:
+                # Inspect small D1 JSON reports first, preserve the existing edge schema.
+                if Path(path).stat().st_size<=1_000_000:
+                    obj=read_report(path)
+                    if isinstance(obj,dict) and "d1" in obj:
+                        from .sampled_review import SampledReview
+                        dialog=SampledReview(obj,self)
+                        dialog.exec()
+                        if dialog.result:
+                            r=dialog.result
+                            self.add_log(f"D1 IMPORTÉ · {r['reference']} · {r['status']} · {r['detail']} (conditionnel)")
+                        dialog.deleteLater()
+                        return
                 capture=load_capture(path); result=evaluate(capture)
                 self.add_log(f"CAPTURE IMPORTÉE (origine non authentifiée) · {capture.profile} · {result.status} · {result.detail}")
             except (OSError,ValueError,TypeError) as exc:
