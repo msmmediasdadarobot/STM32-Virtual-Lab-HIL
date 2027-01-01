@@ -9,3 +9,5 @@ cc -std=c11 -Wall -Wextra -Werror -I Core/Inc Core/Src/hil_protocol.c Core/Src/h
 "$bin"
 cc -std=c11 -Wall -Wextra -Werror -I tests/fake_hal -I Core/Inc -I Target Core/Src/hil_protocol.c Core/Src/hil_safe.c Target/hil_uart_adapter.c tests/test_uart_adapter.c -o "$bin"
 "$bin"
+cc -std=c11 -Wall -Wextra -Werror -I Core/Inc Core/Src/hil_buffer.c tests/test_buffer.c -o "$bin"
+"$bin"

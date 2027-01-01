@@ -27,3 +27,6 @@ Tolérances qualification : 0,2375–0,2625 Hz et 45–55 %. Calcul à partir de
 
 ## Limites
 Les intervalles reposent sur les transitions observées, sans détection garantie des fronts entre échantillons ni étalonnage d'horloge. Le statut COMPATIBLE est conditionnel et ne remplace pas un verdict d'évaluation de code. La référence à 1 Hz peut exiger une acquisition plus rapide que les 12 éch./s actuels. Interface graphique nouvelle à confirmer sur macOS. Aucun code DUT livré. Rapport distinct de contrôle de développement, non certification tierce.
+
+## Confirmation opérateur
+Le fichier evaluation_d1.json contient la référence qualification, 240 échantillons, 4 cycles et le statut COMPATIBLE, avec les mêmes bornes que le recalcul local. Origine non authentifiée ; résultat cohérent. Interface et export fonctionnel confirmés par l'opérateur.

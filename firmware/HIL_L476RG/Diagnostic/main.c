@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "hil_safe.h"
+#ifdef HIL_BUFFER_DIAGNOSTIC
+#include "hil_buffer.h"
+#endif
 #define REG32(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define RCC_BASE 0x40021000u
 #define GPIOA_BASE 0x48000000u
@@ -53,7 +56,27 @@ static uint8_t tx[HIL_ENCODED_MAX+1];
 static size_t tx_n,tx_i;
 static uint32_t last_ms;
 static uint64_t elapsed_ms;
-void SysTick_Handler(void){ticks++;}
+#ifdef HIL_BUFFER_DIAGNOSTIC
+/* TIM2 free-running 32-bit clock, nominal 1 MHz (HSI16 / 16).
+   SysTick obtains one GPIO snapshot and its timestamp each nominal millisecond. */
+#define BUF_TIM2_BASE 0x40000000u
+#define BUF_TIM2_CR1 REG32(BUF_TIM2_BASE+0x00)
+#define BUF_TIM2_EGR REG32(BUF_TIM2_BASE+0x14)
+#define BUF_TIM2_CNT REG32(BUF_TIM2_BASE+0x24)
+#define BUF_TIM2_PSC REG32(BUF_TIM2_BASE+0x28)
+#define BUF_TIM2_ARR REG32(BUF_TIM2_BASE+0x2c)
+static hil_buffer_t capture_buffer;
+static bool buffer_command(uint8_t cmd,hil_frame_t *out){return hil_buffer_command(&capture_buffer,cmd,out);}
+#endif
+void SysTick_Handler(void){
+ ticks++;
+#ifdef HIL_BUFFER_DIAGNOSTIC
+ if(capture_buffer.state==BUFFER_CAPTURING){
+  uint32_t stamp=BUF_TIM2_CNT;uint8_t bits=read_d1();
+  hil_buffer_sample(&capture_buffer,stamp,bits);
+ }
+#endif
+}
 /* No OE or active driver exists in this image. Physical isolation must come
    from keeping the DUT/shield disconnected during this diagnostic. */
 #ifdef HIL_LED_PULSE_DIAGNOSTIC
@@ -277,6 +300,13 @@ static bool initialize(void){
  USART_CR1=0;USART_CR2=0;USART_CR3=0;USART_BRR=139u; /* 16 MHz / 115200, OVER8=0 */
  USART_CR1=(1u<<3)|(1u<<2)|1u;
  if(!wait_mask(&USART_ISR,(3u<<21),(3u<<21)))return false;
+#ifdef HIL_BUFFER_DIAGNOSTIC
+ RCC_APB1ENR1|=1u;(void)RCC_APB1ENR1;
+ RCC_APB1RSTR1|=1u;RCC_APB1RSTR1&=~1u;
+ BUF_TIM2_CR1=0;BUF_TIM2_PSC=15;BUF_TIM2_ARR=0xffffffffu;
+ BUF_TIM2_EGR=1;BUF_TIM2_CNT=0;BUF_TIM2_CR1=1;
+ hil_set_buffer_driver(&core,buffer_command);
+#endif
  SYST_RVR=16000u-1u;SYST_CVR=0;SYST_CSR=7u;
  __asm volatile("cpsie i" ::: "memory");
  return true;

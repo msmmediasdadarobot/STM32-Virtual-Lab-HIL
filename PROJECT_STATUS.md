@@ -1,4 +1,4 @@
-# État de développement — 0.15.0
+# État de développement — 0.16.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -24,7 +24,8 @@
 | L1 — TP02 bidirectionnel à impulsion unique | v0.14.0 : firmware et interface disponibles ; recette réelle en attente de protection vérifiée |
 | L1 — firmware actif, validation sur cartes | À réaliser |
 | Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
-| Validation conditionnelle D1 échantillonnée hors ligne | v0.15.0 : module et interface ; qualification lente compatible sur export réel |
+| Validation conditionnelle D1 échantillonnée hors ligne | v0.15.0 : module et interface ; qualification lente compatible, export opérateur confirmé |
+| L1 — capture autonome tamponnée | v0.16.0 : 12 000 échantillons, 1 kHz nominal ; compilation et tests réussis, essai B1 en attente |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.
