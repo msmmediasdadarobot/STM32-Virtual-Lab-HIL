@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.2.0 : simulation locale et diagnostic série.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.3.0 : simulation locale et diagnostic série.
 
 ## Démarrage
 
@@ -36,6 +36,10 @@ Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la
 
 La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel est limité à la découverte et au diagnostic HELLO/CAPS. Aucun câblage ni commande de sortie n'est autorisé sur ce MVP.
 
+## Premier essai matériel (HIL seule)
+
+Le firmware diagnostic compilé pour ARM est disponible : [image HEX](firmware/HIL_L476RG/images/hil_diagnostic_v0.3.0.hex). Suivre le [guide USB et téléversement](docs/premier_essai_hil.md) avec la HIL seule ; le mode physique actif est verrouillé.
+
 ## Analyse en boîte noire
 
 Le code DUT appartient à l’étudiant. Importer les captures JSON via **Analyser capture JSON** ; les exemples nominaux et fautifs TP01 sont dans examples/. Les verdicts sur traces TP01–TP04 sont indépendants du modèle. Voir [format et critères](docs/blackbox.md).
@@ -56,6 +60,7 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Protocole PC–HIL](docs/protocol.md)
 - [Brochage de conception](hardware/pinout.json)
 - [Intégration du noyau firmware](firmware/HIL_L476RG/README.md)
+- [Contrôle qualité de la livraison 0.3](reports/controle_qualite_0.3.md)
 - [Contrôle qualité de la livraison 0.2](reports/controle_qualite_0.2.md)
 - [État du projet](PROJECT_STATUS.md)
 - [Rapport de contrôle qualité L0/L1](reports/controle_qualite_L0_L1.md)

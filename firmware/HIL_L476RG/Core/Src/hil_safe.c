@@ -1,6 +1,14 @@
 #include "hil_safe.h"
-#include <stdio.h>
 #include <string.h>
+/* Small bounded JSON response builder; no libc printf required on target. */
+static void answer_payload(hil_frame_t *out,uint32_t seq,const char *suffix){
+ char digits[10];unsigned n=0;const char prefix[]="{\"seq\":";
+ do{digits[n++]=(char)('0'+seq%10u);seq/=10u;}while(seq);
+ size_t offset=sizeof prefix-1;
+ memcpy(out->data,prefix,offset);
+ while(n)out->data[offset++]=(uint8_t)digits[--n];
+ size_t len=strlen(suffix);memcpy(out->data+offset,suffix,len);out->len=(uint16_t)(offset+len);
+}
 static void isolate(hil_safe_t *s){if(s->disable)s->disable(s->context);}
 void hil_init(hil_safe_t *s,hil_disable_fn fn,void *context){
  memset(s,0,sizeof(*s));s->state=HIL_BOOT;s->disable=fn;s->context=context;
@@ -16,7 +24,7 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
  if(in->type==HIL_HELLO){
   /* CAPS frame contains only capabilities actually implemented. */
   s->last_seen_us=now;
-  const char *caps="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.1.0-diagnostic\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false}";
+  const char *caps="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.3.0-diagnostic\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false}";
   out->type=HIL_CAPS;out->len=(uint16_t)strlen(caps);memcpy(out->data,caps,out->len);return true;
  }
  if(in->type==HIL_HEARTBEAT){s->last_seen_us=now;return false;}
@@ -25,14 +33,11 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
   /* Fault cannot be cleared from an unauthenticated command. */
   if(s->state!=HIL_FAULT)s->state=HIL_SAFE;
   s->have_session=false;out->type=HIL_ACK;
-  int len=snprintf((char*)out->data,sizeof(out->data),"{\"seq\":%lu,\"code\":\"OK\"}",(unsigned long)in->seq);
-  out->len=(uint16_t)len;return true;
+  answer_payload(out,in->seq,",\"code\":\"OK\"}");return true;
  }
  /* All physically active operations remain forbidden in L1. */
  isolate(s);out->type=HIL_NACK;
- int len=snprintf((char*)out->data,sizeof(out->data),
-   "{\"seq\":%lu,\"code\":\"NOT_QUALIFIED\",\"detail\":\"Diagnostic only\"}",(unsigned long)in->seq);
- out->len=(uint16_t)len;return true;
+ answer_payload(out,in->seq,",\"code\":\"NOT_QUALIFIED\",\"detail\":\"Diagnostic only\"}");return true;
 }
 bool hil_feed(hil_safe_t *s,uint8_t byte,uint64_t now,hil_frame_t *out){
  if(byte==0){

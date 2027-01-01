@@ -192,7 +192,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.connect.clicked.connect(self.do_probe)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log("MVP 0.2.0 prêt. Mode réel limité à HELLO/CAPS.")
+        self.add_log("MVP 0.3.0 prêt. Mode réel limité à HELLO/CAPS.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
@@ -386,7 +386,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.real_result.setText("HELLO…"); self.update_controls(); self.worker.start()
 
     def probe_done(self,caps):
-        self.real_result.setText(f"HIL v{caps.get('protocol')} identifiée. Port refermé. Activation réelle indisponible.")
+        self.real_result.setText(f"HIL v{caps.get('protocol')} identifiée ({caps.get('firmware','firmware non indiqué')}). Port refermé. Activation réelle indisponible.")
         self.add_log("CAPS reçue (diagnostic).")
 
     def probe_failed(self,msg):

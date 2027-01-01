@@ -1,0 +1,91 @@
+/* Standalone HIL-only USART2 diagnostic, not a shield or active HIL firmware.
+   Register definitions: RM0351 RCC/GPIO/USART, DS10198, UM1724.
+   Laboratory signal pins are not configured or driven. */
+#include <stdint.h>
+#include <stdbool.h>
+#include "hil_safe.h"
+#define REG32(a) (*(volatile uint32_t *)(uintptr_t)(a))
+#define RCC_BASE 0x40021000u
+#define GPIOA_BASE 0x48000000u
+#define USART2_BASE 0x40004400u
+#define RCC_CR REG32(RCC_BASE+0x00)
+#define RCC_CFGR REG32(RCC_BASE+0x08)
+#define RCC_APB1RSTR1 REG32(RCC_BASE+0x38)
+#define RCC_AHB2ENR REG32(RCC_BASE+0x4c)
+#define RCC_APB1ENR1 REG32(RCC_BASE+0x58)
+#define RCC_CCIPR REG32(RCC_BASE+0x88)
+#define FLASH_ACR REG32(0x40022000u)
+#define GPIOA_MODER REG32(GPIOA_BASE+0x00)
+#define GPIOA_OTYPER REG32(GPIOA_BASE+0x04)
+#define GPIOA_PUPDR REG32(GPIOA_BASE+0x0c)
+#define GPIOA_AFRL REG32(GPIOA_BASE+0x20)
+#define USART_CR1 REG32(USART2_BASE+0x00)
+#define USART_CR2 REG32(USART2_BASE+0x04)
+#define USART_CR3 REG32(USART2_BASE+0x08)
+#define USART_BRR REG32(USART2_BASE+0x0c)
+#define USART_RQR REG32(USART2_BASE+0x18)
+#define USART_ISR REG32(USART2_BASE+0x1c)
+#define USART_ICR REG32(USART2_BASE+0x20)
+#define USART_RDR REG32(USART2_BASE+0x24)
+#define USART_TDR REG32(USART2_BASE+0x28)
+#define SYST_CSR REG32(0xe000e010u)
+#define SYST_RVR REG32(0xe000e014u)
+#define SYST_CVR REG32(0xe000e018u)
+static volatile uint32_t ticks;
+static hil_safe_t core;
+static hil_frame_t response;
+static uint8_t tx[HIL_ENCODED_MAX+1];
+static size_t tx_n,tx_i;
+static uint32_t last_ms;
+static uint64_t elapsed_ms;
+void SysTick_Handler(void){ticks++;}
+/* No OE or active driver exists in this image. Physical isolation must come
+   from keeping the DUT/shield disconnected during this diagnostic. */
+static void isolate(void *unused){(void)unused;}
+static bool wait_mask(volatile uint32_t *reg,uint32_t mask,uint32_t value){
+ for(uint32_t i=0;i<1000000u;i++)if((*reg&mask)==value)return true;
+ return false;
+}
+static bool initialize(void){
+ /* Set flash wait states conservatively, system clock to HSI16. */
+ FLASH_ACR=(FLASH_ACR&~7u)|1u;
+ if(!wait_mask(&FLASH_ACR,7u,1u))return false;
+ RCC_CR|=1u<<8;
+ if(!wait_mask(&RCC_CR,1u<<10,1u<<10))return false;
+ RCC_CFGR=(RCC_CFGR&~((15u<<4)|(7u<<8)|(7u<<11)|3u))|1u;
+ if(!wait_mask(&RCC_CFGR,3u<<2,1u<<2))return false;
+ RCC_AHB2ENR|=1u; (void)RCC_AHB2ENR;
+ RCC_APB1ENR1|=1u<<17; (void)RCC_APB1ENR1;
+ RCC_APB1RSTR1|=1u<<17;RCC_APB1RSTR1&=~(1u<<17);
+ RCC_CCIPR=(RCC_CCIPR&~(3u<<2))|(2u<<2); /* USART2 HSI16 */
+ GPIOA_AFRL=(GPIOA_AFRL&~((15u<<8)|(15u<<12)))|(7u<<8)|(7u<<12);
+ GPIOA_OTYPER&=~((1u<<2)|(1u<<3));
+ GPIOA_PUPDR&=~((3u<<4)|(3u<<6));
+ GPIOA_MODER=(GPIOA_MODER&~((3u<<4)|(3u<<6)))|(2u<<4)|(2u<<6);
+ USART_CR1=0;USART_CR2=0;USART_CR3=0;USART_BRR=139u; /* 16 MHz / 115200, OVER8=0 */
+ USART_CR1=(1u<<3)|(1u<<2)|1u;
+ if(!wait_mask(&USART_ISR,(3u<<21),(3u<<21)))return false;
+ SYST_RVR=16000u-1u;SYST_CVR=0;SYST_CSR=7u;
+ __asm volatile("cpsie i" ::: "memory");
+ return true;
+}
+int main(void){
+ hil_init(&core,isolate,0);
+ if(!initialize())for(;;){}
+ for(;;){
+  uint32_t ms=ticks;elapsed_ms+=(uint32_t)(ms-last_ms);last_ms=ms;
+  uint64_t now=elapsed_ms*1000u;
+  hil_tick(&core,now);
+  uint32_t status=USART_ISR;
+  if(status&15u){
+   USART_ICR=status&15u;
+   USART_RQR=1u<<3;core.rx_len=0;core.drop=true;core.errors++;
+  }else if((status&(1u<<5))&&tx_i==tx_n){
+   uint8_t b=(uint8_t)USART_RDR;
+   if(hil_feed(&core,b,now,&response)){
+    tx_n=hil_encode(&response,tx,sizeof tx);tx_i=0;
+   }
+  }
+  if(tx_i<tx_n&&(USART_ISR&(1u<<7)))USART_TDR=tx[tx_i++];
+ }
+}
