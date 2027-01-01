@@ -104,7 +104,11 @@ static bool dac_live;
 #ifdef HIL_G1_DIAGNOSTIC
 static bool g1_live;
 static bool g1_idle(void){
+#ifdef HIL_TP02_DIAGNOSTIC
+ return !g1_live && (GPIOC_MODER&(3u<<12))==(3u<<12);
+#else
  return !g1_live && (GPIOC_MODER&(3u<<12))==(3u<<12) && !(GPIOC_IDR&(1u<<7));
+#endif
 }
 static bool g1_pulse(void){
  if(!g1_idle())return false;
@@ -114,7 +118,11 @@ static bool g1_pulse(void){
  GPIOC_MODER=(GPIOC_MODER&~(3u<<12))|(1u<<12);
  g1_live=true;
  /* Wait briefly for pad and resistive local loopback to settle. */
+#ifdef HIL_TP02_DIAGNOSTIC
+ for(unsigned i=0;i<256;i++)if(GPIOC_IDR&(1u<<6))return true;
+#else
  for(unsigned i=0;i<256;i++)if((GPIOC_IDR&((1u<<6)|(1u<<7)))==((1u<<6)|(1u<<7)))return true;
+#endif
  return false;
 }
 #endif
@@ -239,7 +247,11 @@ static bool initialize(void){
 #ifdef HIL_G1_DIAGNOSTIC
  GPIOC_MODER|=3u<<12;GPIOC_PUPDR&=~(3u<<12);
  GPIOC_PUPDR=(GPIOC_PUPDR&~(3u<<14))|(2u<<14); /* PC7 weak pull-down for local loopback */
+#ifdef HIL_TP02_DIAGNOSTIC
+ hil_set_tp02_driver(&core,g1_pulse,g1_idle);
+#else
  hil_set_g1_driver(&core,g1_pulse,g1_idle);
+#endif
 #endif
 #endif
 #ifdef HIL_DAC_DIAGNOSTIC

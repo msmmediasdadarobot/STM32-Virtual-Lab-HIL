@@ -61,3 +61,6 @@ Firmware 0.9.0-d1-input, diagnostic_d1=PC7, diagnostic_gpio=PC13. HELLO canoniqu
 
 ## Diagnostic G1 isolé (firmware 0.13.0)
 HELLO/CAPS : diagnostic_g1=PC6_PC7, g1_idle indique PC6 haute impédance et PC7 basse. SET à payload exact {"diagnostic":"g1_loopback","isolated":true} : impulsion fixe 1200 ms sur PC6, ACK avec g1_raw et d1_raw égaux à 1 seulement après lecture des deux broches. Après délai, PC6 revient en haute impédance ; STOP coupe immédiatement en fonctionnement nominal. ARM/START et tout SET général restent refusés. Ce mode exige HIL seule et boucle résistive locale ; aucune qualification de liaison DUT.
+
+## Recette TP02 protégée (firmware 0.14.0)
+HELLO avec diagnostic=d1_input fournit diagnostic_tp02=PC6_PC7, g1_idle (PC6 haute impédance), physical_outputs et d1_raw. SET exact {"diagnostic":"tp02_pulse","protected_verified":true} accepté uniquement sur cette image en état SAFE et inactif : impulsion fixe 1200 ms, ACK g1_raw=1 si lecture du pad PC6 haute. La réponse D1 est indépendante et lue avant, pendant et après via HELLO ; STOP et expiration isolent PC6. Aucun SET de boucle locale ni commande générale. Confirmation opérateur exigée, non preuve de qualification électrique.

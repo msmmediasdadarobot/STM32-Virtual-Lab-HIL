@@ -171,6 +171,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.refresh=QtWidgets.QPushButton("Actualiser les ports"); pvl.addWidget(self.refresh)
         self.connect=QtWidgets.QPushButton("Identifier HIL (HELLO)"); pvl.addWidget(self.connect)
         self.capture_d1=QtWidgets.QPushButton("Analyseur réel D1"); pvl.addWidget(self.capture_d1)
+        self.tp02_real=QtWidgets.QPushButton("Recette protégée TP02"); pvl.addWidget(self.tp02_real)
         self.real_result=label("Aucun port ouvert.","subtle",True); pvl.addWidget(self.real_result)
         rv.addWidget(self.port_panel)
         split.addWidget(right)
@@ -192,9 +193,10 @@ class LabWindow(QtWidgets.QMainWindow):
         self.refresh.clicked.connect(self.refresh_ports)
         self.connect.clicked.connect(self.do_probe)
         self.capture_d1.clicked.connect(self.open_d1_monitor)
+        self.tp02_real.clicked.connect(self.open_tp02_monitor)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log(f"MVP {__version__} prêt. Mode réel : diagnostic et analyseur D1 en lecture seule.")
+        self.add_log(f"MVP {__version__} prêt. Mode réel : diagnostic D1 et recette TP02 protégée.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
@@ -231,7 +233,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.wave.setCurrentText('DC')
         self._updating=False
         if self.is_real():
-            self.banner.setText("RÉEL — DIAGNOSTIC UNIQUEMENT • ARM/START/SET interdits : banc non qualifié.")
+            self.banner.setText("RÉEL — banc non qualifié • ARM/START et SET généraux interdits ; recette TP02 dédiée uniquement.")
             self.refresh_ports()
         else:
             self.banner.setText("SIMULATION — DUT de référence modélisée. Aucun signal physique.")
@@ -256,6 +258,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.connect.setEnabled((not sim) and self.worker is None and self.port.count()>0)
         self.refresh.setEnabled(self.worker is None)
         self.capture_d1.setEnabled((not sim) and self.worker is None and self.port.count()>0)
+        self.tp02_real.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
 
     def arm_session(self):
         if self.is_real(): return
@@ -387,6 +390,13 @@ class LabWindow(QtWidgets.QMainWindow):
         dialog.exec()
         dialog.deleteLater()
 
+    def open_tp02_monitor(self):
+        if not self.is_real() or self.worker is not None or not self.port.currentData():return
+        from .tp02_monitor import TP02Monitor
+        dialog=TP02Monitor(self.port.currentData(),self)
+        dialog.exec()
+        dialog.deleteLater()
+
     def do_probe(self):
         if not self.is_real() or not self.port.currentData() or self.worker is not None: return
         self.worker=ProbeWorker(self.port.currentData(),self)
@@ -396,7 +406,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.real_result.setText("HELLO…"); self.update_controls(); self.worker.start()
 
     def probe_done(self,caps):
-        self.real_result.setText(f"HIL v{caps.get('protocol')} identifiée ({caps.get('firmware','firmware non indiqué')}). Port refermé. Activation réelle indisponible.")
+        self.real_result.setText(f"HIL v{caps.get('protocol')} identifiée ({caps.get('firmware','firmware non indiqué')}). Port refermé. Sorties générales verrouillées.")
         self.add_log("CAPS reçue (diagnostic).")
 
     def probe_failed(self,msg):
