@@ -24,6 +24,7 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
         "TP06":("duty","Commande moteur (PWM)","P1",100.,"%"),
         "TP07":("adc","Code ADC de référence","S1",4095.,"LSB"),
         "TP08":("voltage","Voltmètre virtuel","A1",3.3,"V"),
+        "TP06S":("servo","Servomoteur virtuel","Position",180.,"°"),
     }
     kind,title,channel,maximum,unit=specs[profile_id]
     value=None
@@ -34,7 +35,7 @@ def reading_for(profile_id: str, shot: Snapshot | None) -> ComponentReading:
                 value=float(trace[-1]>1.65)
         else:
             key={"TP04":"Fréquence de référence","TP05":"Estimation DUT simulée",
-                 "TP06":"Commande moteur","TP07":"ADC DUT simulé","TP08":"DAC DUT simulé"}[profile_id]
+                 "TP06":"Commande moteur","TP07":"ADC DUT simulé","TP08":"DAC DUT simulé","TP06S":"Position servo"}[profile_id]
             entry=shot.measurements.get(key)
             if entry and math.isfinite(entry[0]):
                 value=max(0.,min(maximum,float(entry[0])))
@@ -88,6 +89,16 @@ class OutputComponent(QtWidgets.QWidget):
             p.setPen(QtGui.QPen(QtGui.QColor("#8797a5"),2))
             p.drawLine(QtCore.QPointF(w/2-8,92),QtCore.QPointF(w/2-8,105))
             p.drawLine(QtCore.QPointF(w/2+8,92),QtCore.QPointF(w/2+8,105))
+        elif r.kind=="servo":
+            center=QtCore.QPointF(w/2,100)
+            radius=min(42.,w/3)
+            p.setPen(QtGui.QPen(QtGui.QColor("#64788a"),2))
+            p.drawArc(QtCore.QRectF(center.x()-radius,center.y()-radius,2*radius,2*radius),0,180*16)
+            if active:
+                angle=math.radians(r.value)
+                p.setPen(QtGui.QPen(accent,4))
+                p.drawLine(center,center+QtCore.QPointF(radius*math.cos(angle),-radius*math.sin(angle)))
+            p.setBrush(accent);p.drawEllipse(center,4,4)
         else:
             fraction=0 if not active else max(0.,min(1.,r.value/r.maximum))
             p.setPen(QtCore.Qt.PenStyle.NoPen)

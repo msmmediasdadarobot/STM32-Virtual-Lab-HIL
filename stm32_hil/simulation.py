@@ -6,6 +6,7 @@ import math
 import numpy as np
 from .profiles import Profile
 from .motor import Motor
+from .actuators import Servo, ENCODER_PPR, encoder_count, encoder_levels, servo_pulse, servo_frame, SERVO_PERIOD
 
 class State(str, Enum):
     SAFE="SAFE"; CONFIGURED="CONFIGURED"; ARMED="ARMED"; RUNNING="RUNNING"; FAULT="FAULT"
@@ -37,6 +38,9 @@ class Simulation:
         self._generator_history=[(0.,self.generator,self.generator_hz,self.generator_amplitude,self.generator_duty)]
         self.motor=Motor()
         self.motor_history=deque([(0.,0.,0.)], maxlen=4001)
+        self.encoder_history=deque([(0.,0.)], maxlen=6001)
+        self.servo=Servo()
+        self.servo_history=deque([(0.,90.,90.)],maxlen=4001)
         self._pulses=[]
         self._timeline=[(0.0,float(self.value))]
         self.state=State.CONFIGURED
@@ -62,6 +66,8 @@ class Simulation:
             self._pulses.append(self.t+0.002)
             self._pulses=self._pulses[-2000:]
         self.value=v
+        if self.profile.id=="TP06S" and self.t==0:
+            self.servo_history[0]=(0.,v,self.servo.angle)
         if self._timeline[-1][0]==self.t:
             self._timeline[-1]=(self.t,v)
         else:
@@ -108,8 +114,22 @@ class Simulation:
                 n=math.ceil(dt/.001)
                 h=dt/n
                 duties=self._analog(self.t+(np.arange(n)+.5)*h)/3.3
-                for duty in duties: self.motor.step(float(duty),h)
+                for idx,duty in enumerate(duties):
+                    self.motor.step(float(duty),h)
+                    self.encoder_history.append((self.t+(idx+1)*h,self.motor.total_angle))
                 self.motor_history.append((self.t+dt,self.motor.rpm,self.motor.current))
+            if self.profile.id=="TP06S" and dt>0:
+                end=self.t+dt
+                cursor=self.t
+                while cursor<end-1e-12:
+                    frame=float(servo_frame(cursor))
+                    until=min(end,frame+SERVO_PERIOD)
+                    if until<=cursor: until=min(end,cursor+SERVO_PERIOD)
+                    target=float(self._values(np.array([frame+1e-12]))[0])
+                    self.servo.step(target,until-cursor)
+                    cursor=until
+                target=float(self._values(np.array([float(servo_frame(end))+1e-12]))[0])
+                self.servo_history.append((end,target,self.servo.angle))
             self.t+=dt
 
     def _values(self,x):
@@ -137,9 +157,21 @@ class Simulation:
             v[mask]+=amplitude*shape
         return np.clip(v,.2,3.0)
 
+    def encoder_snapshot(self,window_s=.02):
+        if self.profile.id!="TP06" or not .001<=window_s<=.1:
+            raise ValueError("Fenêtre encodeur non supportée")
+        times,angles=zip(*self.encoder_history)
+        end=times[-1]; start=max(times[0],end-window_s)
+        x=np.linspace(start,end,max(2,round((end-start)*100000)+1))
+        a,b=encoder_levels(np.interp(x,times,angles))
+        active=self.state==State.RUNNING
+        traces={"ENC_A":a,"ENC_B":b}
+        if not active: traces={k:np.full_like(x,np.nan) for k in traces}
+        return Snapshot(self.t,traces,x,{},self.state)
+
     def snapshot(self,window_s=None,rate_hz=20000) -> Snapshot:
         if window_s is None:
-            window_s = .02 if self.profile.id in ("TP04","TP05","TP06") else 2.0
+            window_s = .02 if self.profile.id in ("TP04","TP05","TP06","TP06S") else 2.0
         if not .001<=window_s<=5 or not 100<=rate_hz<=100000:
             raise ValueError("Fenêtre ou débit non supporté")
         n=min(20000,max(2,round(window_s*rate_hz)+1))
@@ -176,7 +208,17 @@ class Simulation:
                           "Vitesse moteur":(self.motor.rpm,"tr/min"),
                           "Courant moteur":(self.motor.current,"A"),
                           "Couple électromagnétique":(self.motor.params.torque_constant*self.motor.current,"N·m"),
-                          "Couple résistant":(self.motor.load,"N·m")}
+                          "Couple résistant":(self.motor.load,"N·m"),
+                          "Encodeur x4":(encoder_count(self.motor.total_angle),"coups"),
+                          "Fréquence A/B":(self.motor.rpm*ENCODER_PPR/60,"Hz")}
+        elif state=="TP06S":
+            frames=servo_frame(x)
+            targets=self._values(frames+1e-12)
+            traces={"P1":3.3*((x-frames)<servo_pulse(targets))}
+            target=float(self._values(np.array([float(servo_frame(self.t))+1e-12]))[0])
+            measurements={"Consigne servo":(target,"°"),"Position servo":(self.servo.angle,"°"),
+                          "Impulsion servo":(float(servo_pulse(target))*1000,"ms"),
+                          "PWM servo":(50.,"Hz")}
         elif state=="TP07":
             volt=self._analog(x); traces={"S1":volt}
             adc=round(float(volt[-1])*4095/3.3)

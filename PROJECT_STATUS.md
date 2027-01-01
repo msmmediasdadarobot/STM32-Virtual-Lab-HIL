@@ -1,4 +1,4 @@
-# État de développement — application PC 0.26.0
+# État de développement — application PC 0.27.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -36,7 +36,8 @@
 | L1 — espace instruments réel | v0.23.0 PC : catalogue des instruments, sélection explicite en cas de ports multiples, simulation séparée ; firmware 0.22.0 inchangé |
 | L1 — composants virtuels | v0.24.0 : LED, poussoir momentané, potentiomètre, indicateurs ADC/DAC, fréquence et PWM en simulation TP01–TP08. Aucun accès matériel. |
 | L1 — générateur analogique virtuel | v0.25.0 : DC, sinus, triangle, carré, rampe, amplitude et fréquence, rapport carré configurable, historique de réglages ; simulation TP06/TP07 uniquement ; sinus TP07 confirmé sur macOS par capture opérateur |
-| L2 — moteur DC dynamique moyenné | v0.26.0 : simulation TP06, vitesse, courant, charge, courbe et CSV ; aucun accès matériel |
+| L2 — moteur DC dynamique moyenné | v0.26.0 : simulation TP06, vitesse, courant, charge, courbe et CSV ; recette visuelle macOS conforme (1061,03 tr/min et 0,778 A sous 20 mN·m) ; aucun accès matériel |
+| L2 — encodeur et servomoteur virtuels | v0.27.0 : encodeur A/B sur TP06 et atelier complémentaire TP06S, simulation uniquement |
 | L2 et suivants — bus, autres modèles avancés, TP09–TP16, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

@@ -9,7 +9,7 @@ from . import __version__
 from .profiles import load_catalog, CHANNELS
 from .simulation import Simulation, State
 from .measurement import measure
-from .storage import export_csv, export_motor_csv, record_session
+from .storage import export_csv, export_motor_csv, export_servo_csv, record_session
 from .validation import verify_reference
 from .blackbox import load_capture, evaluate
 from .sampled_validation import read_report
@@ -147,6 +147,24 @@ class LabWindow(QtWidgets.QMainWindow):
         self.motor_plot.setLabel("left","Vitesse (tr/min)")
         self.motor_curve=self.motor_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2))
         self.tabs.addTab(self.motor_plot,"Moteur DC")
+        self.encoder_plot=pg.PlotWidget(background="#0a1420")
+        self.encoder_plot.showGrid(x=True,y=True,alpha=.22)
+        self.encoder_plot.setLabel("bottom","Temps simulé (s)")
+        self.encoder_plot.setLabel("left","Niveaux A/B")
+        self.encoder_plot.getAxis("left").setTicks([[(0,"A=0"),(1,"A=1"),(2,"B=0"),(3,"B=1")]])
+        self.encoder_plot.setYRange(-.2,3.2)
+        self.enc_a=self.encoder_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2))
+        self.enc_b=self.encoder_plot.plot([],[],pen=pg.mkPen("#57b9f4",width=2))
+        self.tabs.addTab(self.encoder_plot,"Encodeur A/B")
+        self.servo_plot=pg.PlotWidget(background="#0a1420")
+        self.servo_plot.showGrid(x=True,y=True,alpha=.22)
+        self.servo_plot.setLabel("bottom","Temps simulé (s)")
+        self.servo_plot.setLabel("left","Angle (°)")
+        self.servo_plot.setYRange(0,180)
+        self.servo_plot.addLegend()
+        self.servo_target=self.servo_plot.plot([],[],pen=pg.mkPen("#ffd16a",width=2),name="Consigne")
+        self.servo_position=self.servo_plot.plot([],[],pen=pg.mkPen("#55dbbd",width=2),name="Position")
+        self.tabs.addTab(self.servo_plot,"Servomoteur")
         cv.addWidget(self.tabs,4)
         controls=QtWidgets.QHBoxLayout()
         controls.addWidget(label("Fenêtre"))
@@ -330,11 +348,12 @@ class LabWindow(QtWidgets.QMainWindow):
         self._updating=True
         self.active_tp.setText(f"{p.id} — {p.title}")
         self.objective.setText(p.objective)
-        self.wiring.setText(p.wiring+"\nSchéma à respecter en mode réel après qualification.")
+        self.wiring.setText(p.wiring if p.id=="TP06S" else p.wiring+"\nSchéma à respecter en mode réel après qualification.")
         self.expected.setText(p.expected)
         self.control_title.setText("Consigne du DUT de référence (simulation)" if p.control in ("dac_op","frequency") and p.id!="TP05" else "Stimulus HIL virtuel")
         self.value.setRange(*p.limits); self.value.setValue(p.default); self.value.setSuffix(" "+p.unit)
-        self.value.setSingleStep(.1 if p.unit=="V" else (100 if p.limits[1]>=100 else .5))
+        self.value.setSingleStep(5 if p.control=="angle" else (.1 if p.unit=="V" else (100 if p.limits[1]>=100 else .5)))
+        if p.control=="angle": self.control_title.setText("Consigne angulaire du DUT de référence")
         self.button.setChecked(False)
         self.sync_pot()
         self.button.setText("Bouton virtuel : OFF")
@@ -375,12 +394,14 @@ class LabWindow(QtWidgets.QMainWindow):
         self.button.setVisible(p.control=="button"); self.button.setEnabled(sim)
         self.momentary.setVisible(p.control=="button"); self.momentary.setEnabled(sim)
         for widget in (self.pot_label,self.pot):
-            widget.setVisible(p.control in ("voltage","dac_op")); widget.setEnabled(sim)
-        self.pot_label.setText("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle")
+            widget.setVisible(p.control in ("voltage","dac_op","angle")); widget.setEnabled(sim)
+        self.pot_label.setText("Consigne angulaire" if p.control=="angle" else ("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle"))
 
         self.update_generator_controls()
         motor=sim and p.id=="TP06"
         self.tabs.setTabVisible(2,motor)
+        self.tabs.setTabVisible(3,motor)
+        self.tabs.setTabVisible(4,sim and p.id=="TP06S")
         for widget in (self.motor_load_label,self.motor_load,self.motor_speed_title,self.motor_component):
             widget.setVisible(motor);widget.setEnabled(motor)
         self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
@@ -442,7 +463,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.pot.blockSignals(False)
 
     def change_pot(self,position):
-        if self._updating or self.is_real() or self.sim.profile.control not in ("voltage","dac_op"): return
+        if self._updating or self.is_real() or self.sim.profile.control not in ("voltage","dac_op","angle"): return
         lo,hi=self.sim.profile.limits
         self.value.setValue(lo+(hi-lo)*position/1000)
         self.sync_pot()
@@ -494,10 +515,12 @@ class LabWindow(QtWidgets.QMainWindow):
             self.last_snapshot=None
             self.component.set_reading(reading_for(self.sim.profile.id,None))
             self.motor_curve.setData([],[])
+            self.enc_a.setData([],[]);self.enc_b.setData([],[])
+            self.servo_target.setData([],[]);self.servo_position.setData([],[])
             self.motor_component.set_reading(motor_reading(None))
             return
         window=self.window.currentData() if hasattr(self,"window") else 0
-        shot=self.sim.snapshot(window_s=window or None,rate_hz=100000 if self.sim.profile.id in ("TP04","TP05","TP06") else 20000)
+        shot=self.sim.snapshot(window_s=window or None,rate_hz=100000 if self.sim.profile.id in ("TP04","TP05","TP06","TP06S") else 20000)
         self.last_snapshot=shot
         component=reading_for(self.sim.profile.id,shot)
         self.component_title.setText(component.title)
@@ -509,6 +532,19 @@ class LabWindow(QtWidgets.QMainWindow):
             self.motor_curve.setData(times,speed)
         else:
             self.motor_curve.setData([],[])
+        encoder_tab=is_motor and self.tabs.currentIndex()==3
+        servo_tab=self.sim.profile.id=="TP06S" and self.tabs.currentIndex()==4
+        if encoder_tab and self.sim.state==State.RUNNING:
+            enc=self.sim.encoder_snapshot()
+            self.enc_a.setData(enc.time_axis,enc.traces["ENC_A"]/3.3)
+            self.enc_b.setData(enc.time_axis,2+enc.traces["ENC_B"]/3.3)
+        else:
+            self.enc_a.setData([],[]);self.enc_b.setData([],[])
+        if self.sim.profile.id=="TP06S" and shot.measurements:
+            ts,targets,positions=zip(*self.sim.servo_history)
+            self.servo_target.setData(ts,targets);self.servo_position.setData(ts,positions)
+        else:
+            self.servo_target.setData([],[]);self.servo_position.setData([],[])
         self.scope.clear(); self.logic.clear()
         metric_lines=[]
         plot_idx=0
@@ -527,9 +563,17 @@ class LabWindow(QtWidgets.QMainWindow):
                 if m.duty_pct is not None and k not in ("S1","A1"): desc+=f" · {m.duty_pct:.1f} %"
                 metric_lines.append(desc)
         motor_tab=is_motor and self.tabs.currentIndex()==2
-        self.window.setEnabled(not motor_tab)
+        self.window.setEnabled(not (motor_tab or encoder_tab or servo_tab))
         self.export.setToolTip("Exporter vitesse et courant simulés (historique moteur)" if motor_tab else "Exporter la capture électrique simulée CSV")
-        if motor_tab and shot.measurements:
+        if encoder_tab and shot.measurements:
+            m=shot.measurements
+            self.metrics.setText(f"Encodeur idéal 20 cycles/tr · A/B {m['Fréquence A/B'][0]:.2f} Hz · compteur x4 {m['Encodeur x4'][0]:.0f} · fenêtre 20 ms")
+            self.export.setToolTip("Exporter les voies A/B simulées")
+        elif servo_tab and shot.measurements:
+            m=shot.measurements
+            self.metrics.setText(f"Servo simulé : consigne {m['Consigne servo'][0]:.1f}° · position {m['Position servo'][0]:.1f}° · impulsions {m['Impulsion servo'][0]:.3f} ms à 50 Hz")
+            self.export.setToolTip("Exporter consigne et position simulées")
+        elif motor_tab and shot.measurements:
             self.metrics.setText(f"Moteur simulé : {self.sim.motor.rpm:.1f} tr/min · {self.sim.motor.current:.3f} A · charge {self.sim.motor.load*1000:.1f} mN·m")
         else:
             self.metrics.setText("Échantillons simulés :\n"+"\n".join(metric_lines) if metric_lines else "Mesures sur échantillons : —")
@@ -537,11 +581,17 @@ class LabWindow(QtWidgets.QMainWindow):
     def do_export(self):
         if self.is_real() or not self.last_snapshot: return
         motor=self.sim.profile.id=="TP06" and self.tabs.currentIndex()==2
-        filename="TP06_moteur_simulation.csv" if motor else f"{self.sim.profile.id}_simulation.csv"
+        encoder=self.sim.profile.id=="TP06" and self.tabs.currentIndex()==3
+        servo=self.sim.profile.id=="TP06S" and self.tabs.currentIndex()==4
+        if encoder and self.sim.state!=State.RUNNING: return
+        filename=("TP06_moteur_simulation.csv" if motor else "TP06_encodeur_simulation.csv" if encoder else
+                  "TP06S_servo_simulation.csv" if servo else f"{self.sim.profile.id}_simulation.csv")
         path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",filename,"CSV (*.csv)")
         if path:
             try:
                 if motor: export_motor_csv(path,self.sim.motor_history)
+                elif encoder: export_csv(path,self.sim.encoder_snapshot(),"TP06")
+                elif servo: export_servo_csv(path,self.sim.servo_history)
                 else: export_csv(path,self.last_snapshot,self.sim.profile.id)
                 self.add_log("CSV simulé exporté")
             except OSError as exc:

@@ -19,6 +19,7 @@ class Motor:
     omega: float = 0.
     angle: float = 0.
     load: float = 0.
+    total_angle: float = 0.
 
     @property
     def rpm(self):
@@ -47,4 +48,5 @@ class Motor:
         g,h=derivative(i+e*dt,w+f*dt)
         self.current=i+dt*(a+2*c+2*e+g)/6
         self.omega=max(0.,w+dt*(b+2*d+2*f+h)/6)
-        self.angle=(self.angle+dt*(w+self.omega)/2)%(2*math.pi)
+        self.total_angle+=dt*(w+self.omega)/2
+        self.angle=self.total_angle%(2*math.pi)

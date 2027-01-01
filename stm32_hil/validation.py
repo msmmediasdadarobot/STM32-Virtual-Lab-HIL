@@ -52,6 +52,15 @@ def verify_reference(profile):
                f"{sim.motor.rpm:.1f} tr/min")
         no_load=sim.motor.rpm;sim.set_motor_load(.02);step(5)
         expect("Moteur : charge résistante",sim.motor.rpm<no_load,f"{sim.motor.rpm:.1f} tr/min")
+    elif profile.id=="TP06S":
+        for angle in (0,90,180):
+            sim.set_value(angle);step(3)
+            shot=sim.snapshot(.1,100000)
+            expect(f"Servo {angle}°",abs(shot.measurements["Position servo"][0]-angle)<.1,
+                   f"{shot.measurements['Position servo'][0]:.3f}°")
+            m=measure(shot.time_axis,shot.traces["P1"])
+            expect(f"Impulsion {angle}°",m is not None and m.duty_pct is not None and abs(m.duty_pct-(5+angle/36))<.15,"PWM de référence 50 Hz")
+        expect("Fréquence servo",m is not None and m.frequency_hz is not None and abs(m.frequency_hz-50)<.1,"50 Hz")
     elif profile.id=="TP07":
         for v in [.3,1.5,2.8]:
             sim.set_value(v); step(1); actual=sim.snapshot().measurements["Tension reconstruite"][0]

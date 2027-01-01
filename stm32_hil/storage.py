@@ -29,3 +29,10 @@ def export_motor_csv(path, history):
         writer.writerow(["mode","profile","time_s","speed_rpm","current_a"])
         for t,rpm,current in history:
             writer.writerow(["SIMULATION","TP06",f"{t:.9f}",f"{rpm:.6f}",f"{current:.6f}"])
+
+def export_servo_csv(path,history):
+    with Path(path).open("w",encoding="utf-8",newline="") as f:
+        writer=csv.writer(f)
+        writer.writerow(["mode","profile","time_s","target_deg","position_deg"])
+        for t,target,position in history:
+            writer.writerow(["SIMULATION","TP06S",f"{t:.9f}",f"{target:.6f}",f"{position:.6f}"])
