@@ -1,0 +1,37 @@
+# État de développement — 0.20.1
+
+| Sous-ensemble | État |
+|---|---|
+| L0 — structure du dépôt, architecture, protocole et brochage de conception | Disponible |
+| L0 — shield, cartographie électrique vérifiée physiquement | Non qualifié |
+| L1 — interface desktop et simulation TP01–TP08 | Disponible |
+| L1 — noyau C portable, diagnostic série | Disponible sur hôte |
+| L1 — machine de commande HIL et échanges Python–C | Testée sur fixture hôte |
+| L1 — adaptateur HAL diagnostic | Testé avec HAL fictif |
+| L1 — image ARM Cortex-M4 diagnostic | Compilée, contrôle statique et émulation réussis |
+| L1 — téléversement et essai VCP physique | HELLO/CAPS validé sur macOS (preuve opérateur) |
+| L1 — stabilité USB sur 100 dialogues | PASS, 100/100 sur macOS (v0.3.0) |
+| L1 — entrée GPIO B1/PC13 isolée | PASS réel, 200/200 et 26 transitions stables (v0.4.0) |
+| L1 — sortie GPIO LD2/PA5 isolée | v0.5.0 : 3/3 ACK et IDR, STOP confirmé ; observation visuelle à confirmer |
+| L1 — PWM TIM2/PA5 isolé | v0.6.0 : 3/3 ACK, variation LED observée, STOP confirmé ; forme d’onde non mesurée |
+| L1 — ADC interne VREFINT | v0.7.0 : PASS 20/20 sur carte, VREF+ estimée 3,31568 V |
+| L1 — DAC interne / ADC2 | v0.8.0 : PASS réel 3/3, erreur max 5 codes |
+| L1 — entrée D1 PC7 | v0.9.0 : PASS 120/120, accord 100 %, 5 transitions stables |
+| L1 — analyseur logique réel D1 | v0.10.0 : essai macOS PASS ; lancement principal 0.10.1 confirmé |
+| L1 — observation DUT sur D1 sans référence B1 | v0.11.0 : observation réelle réussie (240/240, 10 transitions stables) ; qualification électrique complète en attente |
+| L1 — mesures numériques D1 | v0.12.0 : estimations automatiques validées sur Mac (240/240) |
+| L1 — génération G1 locale | v0.13.0 : recette locale HIL PASS 3/3 ; STOP confirmé |
+| L1 — TP02 bidirectionnel à impulsion unique | v0.14.0 : firmware et interface disponibles ; recette réelle en attente de protection vérifiée |
+| L1 — firmware actif, validation sur cartes | À réaliser |
+| Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
+| Validation conditionnelle D1 échantillonnée hors ligne | v0.15.0 : module et interface ; qualification lente compatible, export opérateur confirmé |
+| L1 — capture autonome tamponnée | v0.16.0 : 12 000 échantillons, 1 kHz nominal ; PASS réel (12 000/12 000, 1 000 éch./s sur base interne, 33 transitions stables, écarts 999–1 001 µs) |
+| L1 — analyseur graphique tamponné B1 | v0.17.0 : application PC, firmware 0.16.0 inchangé ; PASS graphique réel macOS, 52 transitions stables, CSV/JSON identiques et recalcul conforme |
+| L1 — mesure PWM par timer matériel | v0.18.0 : PASS physique 3/3, 999,001–1 000 Hz nominal, erreur max 0,075 point, STOP confirmé |
+| L1 — interface graphique PWM | v0.19.0 PC, firmware 0.18.0 inchangé ; rapport opérateur conforme ; affichage réel macOS non confirmé par capture d’écran |
+| L1 — oscilloscope analogique | v0.20.0 : buffer ADC 1000 points et GUI locale, acquisition ADC réelle 1000/1000, timing et STOP conformes ; signal local FAIL (50 Hz, saturation), diagnostic en cours |
+| L1 — métriques analogiques | v0.20.1 PC : Vpp brut corrigé, médianes séparées, suspicion d’interférence secteur ; firmware inchangé |
+| L1 — diagnostic DC analogique | v0.21.0 : essais ADC externe et DAC statique séparés ; validation physique en attente |
+| L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |
+
+Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

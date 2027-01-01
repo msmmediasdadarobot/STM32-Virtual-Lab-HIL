@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+*.sqlite3
+captures/
+.DS_Store
+firmware/HIL_L476RG/host-test

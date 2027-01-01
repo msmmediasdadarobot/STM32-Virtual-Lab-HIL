@@ -1,0 +1,194 @@
+{
+  "board": "NUCLEO-L476RG",
+  "qualified": false,
+  "physical_outputs_enabled": false,
+  "reserved": [
+    "PA2",
+    "PA3",
+    "PA13",
+    "PA14"
+  ],
+  "signals": [
+    {
+      "id": "GND",
+      "hil_pin": "GND",
+      "hil_header": "CN7-19",
+      "dut_pin": "GND",
+      "dut_header": "CN7-19",
+      "direction": "commun",
+      "enabled": false
+    },
+    {
+      "id": "S1",
+      "hil_pin": "PA4",
+      "hil_header": "CN7-32",
+      "dut_pin": "PA0",
+      "dut_header": "CN7-28",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "S2",
+      "hil_pin": "PA5",
+      "hil_header": "CN10-11",
+      "dut_pin": "PA1",
+      "dut_header": "CN7-30",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "A1",
+      "hil_pin": "PA0",
+      "hil_header": "CN7-28",
+      "dut_pin": "PA4",
+      "dut_header": "CN7-32",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "A2",
+      "hil_pin": "PA1",
+      "hil_header": "CN7-30",
+      "dut_pin": "PA5",
+      "dut_header": "CN10-11",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "P1",
+      "hil_pin": "PA8",
+      "hil_header": "CN10-23",
+      "dut_pin": "PA8",
+      "dut_header": "CN10-23",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "P2",
+      "hil_pin": "PB4",
+      "hil_header": "CN10-27",
+      "dut_pin": "PB4",
+      "dut_header": "CN10-27",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "G1",
+      "hil_pin": "PC6",
+      "hil_header": "CN10-4",
+      "dut_pin": "PC6",
+      "dut_header": "CN10-4",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "G2",
+      "hil_pin": "PC8",
+      "hil_header": "CN10-2",
+      "dut_pin": "PC8",
+      "dut_header": "CN10-2",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "G3",
+      "hil_pin": "PB10",
+      "hil_header": "CN10-25",
+      "dut_pin": "PB10",
+      "dut_header": "CN10-25",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "D1",
+      "hil_pin": "PC7",
+      "hil_header": "CN10-19",
+      "dut_pin": "PC7",
+      "dut_header": "CN10-19",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "D2",
+      "hil_pin": "PC9",
+      "hil_header": "CN10-1",
+      "dut_pin": "PC9",
+      "dut_header": "CN10-1",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "I2C_SCL",
+      "hil_pin": "PB8",
+      "hil_header": "CN10-3",
+      "dut_pin": "PB8",
+      "dut_header": "CN10-3",
+      "direction": "bus",
+      "enabled": false
+    },
+    {
+      "id": "I2C_SDA",
+      "hil_pin": "PB9",
+      "hil_header": "CN10-5",
+      "dut_pin": "PB9",
+      "dut_header": "CN10-5",
+      "direction": "bidirectionnel",
+      "enabled": false
+    },
+    {
+      "id": "SPI_NSS",
+      "hil_pin": "PB12",
+      "hil_header": "CN10-16",
+      "dut_pin": "PB12",
+      "dut_header": "CN10-16",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "SPI_SCK",
+      "hil_pin": "PB13",
+      "hil_header": "CN10-30",
+      "dut_pin": "PB13",
+      "dut_header": "CN10-30",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "SPI_MISO",
+      "hil_pin": "PB14",
+      "hil_header": "CN10-28",
+      "dut_pin": "PB14",
+      "dut_header": "CN10-28",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "SPI_MOSI",
+      "hil_pin": "PB15",
+      "hil_header": "CN10-26",
+      "dut_pin": "PB15",
+      "dut_header": "CN10-26",
+      "direction": "DUT→HIL",
+      "enabled": false
+    },
+    {
+      "id": "U1_TX",
+      "hil_pin": "PB6",
+      "hil_header": "CN10-17",
+      "dut_pin": "PB7",
+      "dut_header": "CN7-21",
+      "direction": "HIL→DUT",
+      "enabled": false
+    },
+    {
+      "id": "U1_RX",
+      "hil_pin": "PB7",
+      "hil_header": "CN7-21",
+      "dut_pin": "PB6",
+      "dut_header": "CN10-17",
+      "direction": "DUT→HIL",
+      "enabled": false
+    }
+  ],
+  "notes": "Brochage de conception ; S2/A2 optionnels, PA5/LD2. Shield et recette électrique requis avant connexion."
+}

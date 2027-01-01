@@ -1,1 +1,109 @@
-# STM32-Virtual-Lab-HIL
+# STM32 Virtual Lab HIL
+
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.21.0 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
+
+## Démarrage
+
+Python 3.11 à 3.14, environnement graphique de bureau. Sous macOS/Linux :
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[test]"
+python -m stm32_hil
+```
+
+Sous Windows PowerShell :
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\.venv\Scripts\python.exe -m stm32_hil
+```
+
+Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la consigne ou le bouton, lire les signaux et mesures, lancer la vérification de référence et exporter les données CSV. STOP termine l'expérience.
+
+| TP | Expérience |
+|---|---|
+| 01 | GPIO : LED clignotante |
+| 02 | GPIO : bouton et LED |
+| 03 | EXTI : réponse à un front |
+| 04 | Timer : signal périodique |
+| 05 | Input capture : fréquence |
+| 06 | PWM : moteur virtuel |
+| 07 | ADC : conversion |
+| 08 | DAC : génération analogique |
+
+La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel propose les diagnostics HELLO/CAPS, D1, B1 tamponné et la recette TP02 dédiée sous conditions de protection. Les sorties de laboratoire sont verrouillées ; toute liaison DUT exige une interface protégée et vérifiée.
+
+## Premier essai matériel (HIL seule)
+
+Le firmware diagnostic compilé pour ARM est disponible : [image HEX](firmware/HIL_L476RG/images/hil_diagnostic_v0.3.0.hex). Suivre le [guide USB et téléversement](docs/premier_essai_hil.md) avec la HIL seule ; le mode physique actif est verrouillé.
+
+## Essai GPIO HIL seule
+
+Le [firmware GPIO d’entrée v0.4.0](firmware/HIL_L476RG/images/hil_gpio_input_v0.4.0.hex) permet de lire B1/PC13, sans activer les sorties de laboratoire. Suivre [le guide d’essai](docs/essai_gpio_hil.md).
+
+## Essai de sortie isolée LD2
+
+Le [firmware v0.5.0](firmware/HIL_L476RG/images/hil_led_pulse_v0.5.0.hex) permet trois impulsions temporisées sur LD2/PA5 ; [guide](docs/essai_led_hil.md). HIL seule obligatoire, PA5 est aussi disponible sur le connecteur : aucune DUT ni shield.
+
+## Analyse en boîte noire
+
+Le code DUT appartient à l’étudiant. Importer les captures JSON via **Analyser capture JSON** ; les exemples nominaux et fautifs TP01 sont dans examples/. Les verdicts sur traces TP01–TP04 sont indépendants du modèle. Voir [format et critères](docs/blackbox.md).
+
+## Tests reproductibles
+
+```bash
+python -m pytest -q
+sh scripts/test_firmware_host.sh
+```
+
+Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
+
+## Documentation
+
+- [Cahier des charges contractuel](Cahier_des_charges_STM32_Virtual_Lab_HIL.docx)
+- [Architecture et périmètre](docs/architecture.md)
+- [Protocole PC–HIL](docs/protocol.md)
+- [Brochage de conception](hardware/pinout.json)
+- [Intégration du noyau firmware](firmware/HIL_L476RG/README.md)
+- [Contrôle qualité v0.5 et résultat GPIO réel](reports/controle_qualite_0.5.md)
+- [Contrôle qualité v0.4](reports/controle_qualite_0.4.md)
+- [Recette intermédiaire HIL physique](reports/recette_HIL_v0.3.0.md)
+- [Contrôle qualité de la livraison 0.3](reports/controle_qualite_0.3.md)
+- [Contrôle qualité de la livraison 0.2](reports/controle_qualite_0.2.md)
+- [État du projet](PROJECT_STATUS.md)
+- [Rapport de contrôle qualité L0/L1](reports/controle_qualite_L0_L1.md)
+
+- [Diagnostic PWM v0.6.0](docs/essai_pwm_hil.md), [image HEX](firmware/HIL_L476RG/images/hil_pwm_v0.6.0.hex), [contrôle qualité](reports/controle_qualite_0.6.md). HIL seule, aucun raccordement externe.
+
+- [Diagnostic ADC VREFINT v0.7.0](docs/essai_adc_hil.md), [image HEX](firmware/HIL_L476RG/images/hil_adc_v0.7.0.hex), [contrôle qualité](reports/controle_qualite_0.7.md). HIL seule, sans sortie active.
+
+- [Diagnostic DAC interne v0.8.0](docs/essai_dac_hil.md), [image HEX](firmware/HIL_L476RG/images/hil_dac_v0.8.0.hex), [contrôle qualité](reports/controle_qualite_0.8.md). HIL seule, sans sortie externe.
+
+- [Pré-recette D1 PC7 v0.9.0](docs/essai_d1_hil.md), [image HEX](firmware/HIL_L476RG/images/hil_d1_v0.9.0.hex), [contrôle qualité](reports/controle_qualite_0.9.md). HIL seule ; aucun raccordement DUT avant qualification.
+
+- [Analyseur logique réel D1](docs/analyseur_d1.md) (application PC 0.10.0, firmware HIL 0.9.0 inchangé), [rapport qualité](reports/controle_qualite_0.10.md). Lecture seule.
+
+- [Observation DUT sur D1](docs/analyseur_d1.md) (PC 0.11.0), [préparation électrique](docs/preparation_dut_d1.md), [contrôle qualité](reports/controle_qualite_0.11.md). Firmware HIL 0.9.0 inchangé ; aucun code DUT fourni.
+
+- [Mesures numériques sur D1](docs/analyseur_d1.md) (PC 0.12.0) : période, fréquence et rapport cyclique estimés, [recette et contrôle qualité](reports/controle_qualite_0.12.md).
+
+- [Recette G1 locale HIL seule](docs/essai_g1_hil.md), [firmware 0.13.0](firmware/HIL_L476RG/images/hil_g1_loopback_v0.13.0.hex), [contrôle qualité](reports/controle_qualite_0.13.md). DUT déconnectée ; aucune sortie de laboratoire active en continu. Conserver le firmware 0.9.0 pour l'observation DUT habituelle.
+
+- [TP02 — recette bidirectionnelle protégée](docs/essai_tp02_protege.md), [firmware 0.14.0](firmware/HIL_L476RG/images/hil_tp02_pulse_v0.14.0.hex), [contrôle qualité](reports/controle_qualite_0.14.md). Impulsion fixe, trois lectures de retour ; aucun autre canal activé. Ne pas relier les cartes avant validation électrique des deux voies.
+
+- [Évaluation D1 hors ligne](docs/blackbox.md) (PC 0.15.0), [contrôle qualité](reports/controle_qualite_0.15.md) : import d'exports D1, calcul des bornes de fréquence/duty par cycle, distinction qualification lente et TP01 contractuel. Aucun accès matériel requis.
+
+- [Capture tamponnée B1 HIL seule](docs/essai_buffered_hil.md) (0.16.0), [firmware](firmware/HIL_L476RG/images/hil_buffered_v0.16.0.hex), [rapport qualité](reports/controle_qualite_0.16.md). Diagnostic lecture seule par terminal ; aucun câblage requis.
+
+- [Analyseur tamponné B1 graphique](docs/analyseur_buffered_hil.md) (PC 0.17.0), [contrôle qualité](reports/controle_qualite_0.17.md). Firmware 0.16.0 conservé. HIL seule, sans résistance ni DUT.
+
+- [Recette PWM input capture locale](docs/essai_pwm_capture_hil.md) (0.18.0), [firmware](firmware/HIL_L476RG/images/hil_pwm_capture_v0.18.0.hex), [contrôle qualité](reports/controle_qualite_0.18.md). HIL seule, une résistance de 1–4,7 kΩ.
+
+- [Recette PWM graphique](docs/analyseur_pwm_hil.md) (PC 0.19.0, firmware 0.18.0 inchangé), [contrôle qualité](reports/controle_qualite_0.19.md). HIL seule, résistance locale, pas de mesure DUT.
+
+- [Oscilloscope analogique local](docs/essai_analog_scope_hil.md) (0.20.0), [firmware](firmware/HIL_L476RG/images/hil_analog_scope_v0.20.0.hex), [contrôle qualité](reports/controle_qualite_0.20.md). HIL seule, une résistance ; mesure ADC échantillonnée.
+
+- [Diagnostic DC ADC/DAC séparé](docs/essai_analog_dc_hil.md) (0.21.0), [firmware](firmware/HIL_L476RG/images/hil_analog_dc_v0.21.0.hex), [contrôle qualité](reports/controle_qualite_0.21.md).
