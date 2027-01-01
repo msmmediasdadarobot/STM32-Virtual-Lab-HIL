@@ -6,6 +6,8 @@
 static void disable(void *p){(*(unsigned*)p)++;}
 static bool led_ok(void){return true;}
 static bool led_bad(void){return false;}
+static unsigned scope_starts;
+static bool scope_ok(uint8_t cmd,hil_frame_t *f){if(cmd==0){scope_starts++;f->type=HIL_STATUS;return true;}if(cmd==1){f->type=HIL_SAMPLES;return true;}return false;}
 static unsigned captures;
 static bool capture_ok(uint8_t duty,uint16_t *period,uint16_t *high){captures++;*period=1000;*high=duty*10;return true;}
 static bool capture_bad(uint8_t duty,uint16_t *period,uint16_t *high){(void)duty;*period=1000;*high=1000;return true;}
@@ -101,5 +103,13 @@ int main(void){
  f.data[0]='x';assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&captures==1);
  memcpy(f.data,pc,f.len);hil_set_pwm_capture_driver(&s,capture_bad);
  assert(hil_dispatch(&s,&f,3,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT);
+ hil_init(&s,disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_scope_driver(&s,scope_ok);
+ f.type=HIL_HELLO;f.len=0;assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"0.20.0-analog-scope"));
+ const char *sc="{\"diagnostic\":\"scope_loopback\",\"isolated\":true}";
+ f.type=HIL_SET;f.len=(uint16_t)strlen(sc);memcpy(f.data,sc,f.len);
+ assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_STATUS&&scope_starts==1);
+ f.data[0]='x';assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&scope_starts==1);
+ f.type=HIL_ARM;assert(hil_dispatch(&s,&f,3,&g)&&g.type==HIL_NACK&&scope_starts==1);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }

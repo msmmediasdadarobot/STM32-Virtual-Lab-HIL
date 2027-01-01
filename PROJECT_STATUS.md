@@ -1,4 +1,4 @@
-# État de développement — 0.19.0
+# État de développement — 0.20.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -28,7 +28,8 @@
 | L1 — capture autonome tamponnée | v0.16.0 : 12 000 échantillons, 1 kHz nominal ; PASS réel (12 000/12 000, 1 000 éch./s sur base interne, 33 transitions stables, écarts 999–1 001 µs) |
 | L1 — analyseur graphique tamponné B1 | v0.17.0 : application PC, firmware 0.16.0 inchangé ; PASS graphique réel macOS, 52 transitions stables, CSV/JSON identiques et recalcul conforme |
 | L1 — mesure PWM par timer matériel | v0.18.0 : PASS physique 3/3, 999,001–1 000 Hz nominal, erreur max 0,075 point, STOP confirmé |
-| L1 — interface graphique PWM | v0.19.0 PC, firmware 0.18.0 inchangé ; essai macOS en attente |
+| L1 — interface graphique PWM | v0.19.0 PC, firmware 0.18.0 inchangé ; rapport opérateur conforme ; affichage réel macOS non confirmé par capture d’écran |
+| L1 — oscilloscope analogique | v0.20.0 : buffer ADC 1000 points et GUI locale, image compilée ; recette matérielle en attente |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

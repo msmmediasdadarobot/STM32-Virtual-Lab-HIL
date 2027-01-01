@@ -26,6 +26,7 @@ void hil_set_pwm_capture_driver(hil_safe_t *s,hil_pwm_capture_fn fn){s->pwm_capt
 void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
 void hil_set_dac_driver(hil_safe_t *s,hil_dac_fn fn){s->dac=fn;}
 void hil_set_d1_reader(hil_safe_t *s,hil_d1_fn fn){s->d1=fn;}
+void hil_set_scope_driver(hil_safe_t *s,hil_buffer_fn fn){s->scope=fn;}
 void hil_set_buffer_driver(hil_safe_t *s,hil_buffer_fn fn){s->buffer=fn;}
 void hil_set_g1_driver(hil_safe_t *s,hil_gpio_read_fn pulse,hil_gpio_read_fn idle){s->g1_pulse=pulse;s->g1_idle=idle;}
 void hil_set_tp02_driver(hil_safe_t *s,hil_gpio_read_fn pulse,hil_gpio_read_fn idle){hil_set_g1_driver(s,pulse,idle);s->tp02=true;}
@@ -55,6 +56,10 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
     if(s->buffer(command,out))return true;
     out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;
    }
+  }
+  if(s->scope&&exact_payload(in,"{\"diagnostic\":\"scope_next\"}")){
+   if(s->scope(1,out))return true;
+   out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;
   }
   const char *caps="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.3.0-diagnostic\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false}";
   if(s->gpio_read){
@@ -95,6 +100,9 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    if(s->pwm_capture){
     base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.18.0-pwm-capture\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_pwm_capture\":\"PA5_TIM2_PA8_TIM1\",\"lab_outputs_enabled\":false";
    }
+   if(s->scope){
+    base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.20.0-analog-scope\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
    if(s->g1_pulse){
     const char *field=s->g1_idle&&s->g1_idle()?",\"g1_idle\":true":",\"g1_idle\":false";
@@ -132,6 +140,13 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
   if(s->state!=HIL_FAULT)s->state=HIL_SAFE;
   s->have_session=false;out->type=HIL_ACK;
   answer_payload(out,in->seq,",\"code\":\"OK\"}");return true;
+ }
+ /* One bounded local DAC-ADC capture; driver releases DAC before reply. */
+ if(in->type==HIL_SET&&s->scope&&exact_payload(in,"{\"diagnostic\":\"scope_loopback\",\"isolated\":true}")){
+  if(s->state!=HIL_SAFE||s->led_active){out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;}
+  bool ok=s->scope(0,out);isolate(s);
+  if(ok)return true;
+  hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"SCOPE_FAILED\"}");return true;
  }
  /* Whitelisted, fixed-duration onboard LED pulse. No general lab SET. */
  if(in->type==HIL_SET&&s->led_pulse&&exact_payload(in,"{\"diagnostic\":\"led_pulse\",\"isolated\":true}")){

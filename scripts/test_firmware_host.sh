@@ -11,3 +11,5 @@ cc -std=c11 -Wall -Wextra -Werror -I tests/fake_hal -I Core/Inc -I Target Core/S
 "$bin"
 cc -std=c11 -Wall -Wextra -Werror -I Core/Inc Core/Src/hil_buffer.c tests/test_buffer.c -o "$bin"
 "$bin"
+cc -std=c11 -Wall -Wextra -Werror -I Core/Inc Core/Src/hil_scope.c tests/test_scope.c -o "$bin"
+"$bin"

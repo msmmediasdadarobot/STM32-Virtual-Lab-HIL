@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "hil_safe.h"
+#ifdef HIL_SCOPE_DIAGNOSTIC
+#include "hil_scope.h"
+#endif
 #ifdef HIL_BUFFER_DIAGNOSTIC
 #include "hil_buffer.h"
 #endif
@@ -40,6 +43,7 @@ static uint8_t read_d1(void){uint32_t r=GPIOC_IDR;return (uint8_t)(((r>>7)&1u)|(
 #define GPIOA_BSRR REG32(GPIOA_BASE+0x18)
 #define GPIOA_AFRL REG32(GPIOA_BASE+0x20)
 #define GPIOA_AFRH REG32(GPIOA_BASE+0x24)
+#define GPIOA_ASCR REG32(GPIOA_BASE+0x2c)
 #define USART_CR1 REG32(USART2_BASE+0x00)
 #define USART_CR2 REG32(USART2_BASE+0x04)
 #define USART_CR3 REG32(USART2_BASE+0x08)
@@ -154,6 +158,9 @@ static bool g1_pulse(void){
 #endif
 static void isolate(void *unused){
  (void)unused;
+#ifdef HIL_SCOPE_DIAGNOSTIC
+ if(RCC_APB1ENR1&(1u<<29))REG32(0x40007400u)=0;
+#endif
 #ifdef HIL_G1_DIAGNOSTIC
  if(g1_live){GPIOC_MODER|=3u<<12;GPIOC_BSRR=1u<<22;g1_live=false;}
 #endif
@@ -226,6 +233,83 @@ static bool wait_mask(volatile uint32_t *reg,uint32_t mask,uint32_t value){
  for(uint32_t i=0;i<1000000u;i++)if((*reg&mask)==value)return true;
  return false;
 }
+#ifdef HIL_SCOPE_DIAGNOSTIC
+/* ADC1 channel 5, PA0 analog switch, DAC1 channel1 buffered PA4 output.
+   TIM2 1 MHz free counter; bounded synchronous acquisition, no DMA. */
+#define SC_ADC_ISR REG32(0x50040000u)
+#define SC_ADC_CR REG32(0x50040008u)
+#define SC_ADC_CFGR REG32(0x5004000cu)
+#define SC_ADC_SMPR1 REG32(0x50040014u)
+#define SC_ADC_SQR1 REG32(0x50040030u)
+#define SC_ADC_DR REG32(0x50040040u)
+#define SC_ADC_CCR REG32(0x50040308u)
+#define SC_DAC_CR REG32(0x40007400u)
+#define SC_DAC_DHR REG32(0x40007408u)
+#define SC_DAC_MCR REG32(0x4000743cu)
+#define SC_TIM_CR1 REG32(0x40000000u)
+#define SC_TIM_EGR REG32(0x40000014u)
+#define SC_TIM_CNT REG32(0x40000024u)
+#define SC_TIM_PSC REG32(0x40000028u)
+#define SC_TIM_ARR REG32(0x4000002cu)
+static hil_scope_t scope;
+static bool scope_adc_ready;
+static bool scope_init_adc(void){
+ if(scope_adc_ready)return true;
+ RCC_AHB2ENR|=1u<<13;(void)RCC_AHB2ENR;
+ SC_ADC_CCR=2u<<16;
+ SC_ADC_CR=0;SC_ADC_CR=1u<<28;
+ for(volatile unsigned i=0;i<1600u;i++){}
+ SC_ADC_CR|=1u<<31;
+ if(!wait_mask(&SC_ADC_CR,1u<<31,0))return false;
+ for(volatile unsigned i=0;i<1600u;i++){}
+ SC_ADC_CFGR=0;SC_ADC_SMPR1=6u<<15;SC_ADC_SQR1=5u<<6;
+ SC_ADC_ISR=1u;SC_ADC_CR|=1u;
+ if(!wait_mask(&SC_ADC_ISR,1u,1u))return false;
+ scope_adc_ready=true;return true;
+}
+static bool scope_wait(uint32_t origin,uint32_t offset,uint32_t start_ms){
+ for(uint32_t i=0;i<20000u;i++){
+  if((uint32_t)(ticks-start_ms)>=1100u)return false;
+  if((uint32_t)(SC_TIM_CNT-origin)>=offset)return true;
+ }
+ return false;
+}
+static bool scope_command(uint8_t cmd,hil_frame_t *out){
+ if(cmd==1)return hil_scope_next(&scope,out);
+ if(cmd!=0)return false;
+ hil_scope_reset(&scope);
+ if(!scope_init_adc())return false; /* no DAC enabled yet */
+ GPIOA_MODER|=3u|(3u<<8);
+ GPIOA_PUPDR&=~(3u|(3u<<8));
+ GPIOA_ASCR|=1u;
+ RCC_APB1ENR1|=(1u<<29)|1u;(void)RCC_APB1ENR1;
+ SC_DAC_CR=0;SC_DAC_MCR=0;SC_DAC_DHR=1024u;
+ RCC_APB1RSTR1|=1u;RCC_APB1RSTR1&=~1u;
+ SC_TIM_CR1=0;SC_TIM_PSC=15;SC_TIM_ARR=0xffffffffu;
+ SC_TIM_EGR=1;SC_TIM_CNT=0;SC_TIM_CR1=1;
+ uint32_t start_ms=ticks,start=SC_TIM_CNT,first=0;
+ SC_DAC_CR=1u;
+ bool ok=true;
+ for(uint16_t i=0;i<HIL_SCOPE_COUNT;i++){
+  /* Drive first, settle 100 us before conversion; fixed 50-sample half-period. */
+  if(!scope_wait(start,2000u+(uint32_t)i*1000u,start_ms)){ok=false;break;}
+  SC_DAC_DHR=((i/50u)&1u)?3072u:1024u;
+  if(!scope_wait(start,2100u+(uint32_t)i*1000u,start_ms)){ok=false;break;}
+  uint32_t stamp=SC_TIM_CNT;if(!i)first=stamp;
+  SC_ADC_ISR=(1u<<2)|(1u<<3)|(1u<<4);SC_ADC_CR|=1u<<2;
+  bool converted=false;
+  for(uint32_t j=0;j<3000u;j++){
+   if((uint32_t)(ticks-start_ms)>=1100u)break;
+   uint32_t flags=SC_ADC_ISR;
+   if(flags&(1u<<4))break;
+   if(flags&(1u<<2)){converted=true;break;}
+  }
+  if(!converted||!hil_scope_add(&scope,stamp-first,(uint16_t)(SC_ADC_DR&0xffffu))){ok=false;break;}
+ }
+ SC_DAC_CR=0;SC_TIM_CR1=0;GPIOA_ASCR&=~1u;
+ return ok&&!(SC_DAC_CR&1u)&&hil_scope_finish(&scope,out);
+}
+#endif
 #ifdef HIL_ADC_DIAGNOSTIC
 /* ADC1 VREFINT only, no pin or DAC configured. Synchronous HCLK/2 = 8 MHz.
    RM0351 ADC registers; DS10198 factory calibration and timing. */
@@ -321,6 +405,9 @@ static bool initialize(void){
  GPIOC_MODER&=~(3u<<26);
  GPIOC_PUPDR&=~(3u<<26);
  hil_set_gpio_reader(&core,read_button);
+#ifdef HIL_SCOPE_DIAGNOSTIC
+ hil_set_scope_driver(&core,scope_command);
+#endif
 #ifdef HIL_D1_DIAGNOSTIC
  GPIOC_MODER&=~(3u<<14);
  GPIOC_PUPDR&=~(3u<<14);
