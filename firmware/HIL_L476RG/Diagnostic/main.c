@@ -26,6 +26,8 @@ static uint8_t read_d1(void){uint32_t r=GPIOC_IDR;return (uint8_t)(((r>>7)&1u)|(
 #define USART2_BASE 0x40004400u
 #define RCC_CR REG32(RCC_BASE+0x00)
 #define RCC_CFGR REG32(RCC_BASE+0x08)
+#define RCC_APB2RSTR REG32(RCC_BASE+0x40)
+#define RCC_APB2ENR REG32(RCC_BASE+0x60)
 #define RCC_APB1RSTR1 REG32(RCC_BASE+0x38)
 #define RCC_AHB2ENR REG32(RCC_BASE+0x4c)
 #define RCC_APB1ENR1 REG32(RCC_BASE+0x58)
@@ -37,6 +39,7 @@ static uint8_t read_d1(void){uint32_t r=GPIOC_IDR;return (uint8_t)(((r>>7)&1u)|(
 #define GPIOA_IDR REG32(GPIOA_BASE+0x10)
 #define GPIOA_BSRR REG32(GPIOA_BASE+0x18)
 #define GPIOA_AFRL REG32(GPIOA_BASE+0x20)
+#define GPIOA_AFRH REG32(GPIOA_BASE+0x24)
 #define USART_CR1 REG32(USART2_BASE+0x00)
 #define USART_CR2 REG32(USART2_BASE+0x04)
 #define USART_CR3 REG32(USART2_BASE+0x08)
@@ -164,6 +167,61 @@ static void isolate(void *unused){
  if(led_live){GPIOA_MODER|=3u<<10;GPIOA_BSRR=1u<<21;led_live=false;}
 #endif
 }
+#ifdef HIL_PWM_CAPTURE_DIAGNOSTIC
+/* TIM1 free-running at 1 MHz nominal: CH1 rising (TI1), CH2 falling (TI1).
+   No TIM1 output, never enable MOE. One complete cycle after first rise.
+   TIM2 PWM PA5 remains enabled for <=20 ms nominal plus cleanup.
+   An independent iteration bound handles timer/interrupt malfunction. */
+#define TIM1_BASE 0x40012c00u
+#define T1_CR1 REG32(TIM1_BASE+0x00)
+#define T1_SR REG32(TIM1_BASE+0x10)
+#define T1_EGR REG32(TIM1_BASE+0x14)
+#define T1_CCMR1 REG32(TIM1_BASE+0x18)
+#define T1_CCER REG32(TIM1_BASE+0x20)
+#define T1_CNT REG32(TIM1_BASE+0x24)
+#define T1_PSC REG32(TIM1_BASE+0x28)
+#define T1_ARR REG32(TIM1_BASE+0x2c)
+#define T1_CCR1 REG32(TIM1_BASE+0x34)
+#define T1_CCR2 REG32(TIM1_BASE+0x38)
+#define T1_BDTR REG32(TIM1_BASE+0x44)
+static bool pwm_capture(uint8_t duty,uint16_t *period,uint16_t *high){
+ bool ok=false;unsigned stage=0;uint16_t first=0,fall=0;
+ RCC_APB2ENR|=1u<<11;(void)RCC_APB2ENR;
+ RCC_APB2RSTR|=1u<<11;RCC_APB2RSTR&=~(1u<<11);
+ T1_CR1=0;T1_CCER=0;T1_BDTR=0;T1_PSC=15;T1_ARR=0xffff;
+ T1_CCMR1=1u|(2u<<8); /* CC1 direct TI1, CC2 indirect TI1 */
+ T1_EGR=1;T1_SR=0;T1_CNT=0;
+ GPIOA_PUPDR=(GPIOA_PUPDR&~(3u<<16))|(2u<<16);
+ GPIOA_AFRH=(GPIOA_AFRH&~15u)|1u;
+ GPIOA_MODER=(GPIOA_MODER&~(3u<<16))|(2u<<16);
+ T1_CCER=1u|(1u<<4)|(1u<<5); /* CH1 rising, CH2 falling */
+ T1_CR1=1;
+ uint32_t start=ticks;
+ if(pwm_start(duty)){
+  for(uint32_t i=0;i<100000u&&(uint32_t)(ticks-start)<20u;i++){
+   uint32_t flags=T1_SR;
+   if(flags&((1u<<9)|(1u<<10)))break; /* no overcapture */
+   if((flags&6u)==6u)break; /* ambiguous order */
+   if(flags&2u){
+    uint16_t stamp=(uint16_t)T1_CCR1;
+    if(stage==0){first=stamp;stage=1;}
+    else if(stage==2){
+     *period=(uint16_t)(stamp-first);*high=(uint16_t)(fall-first);
+     ok=*period>0&&*high>0&&*high<*period;break;
+    }else break;
+   }else if(flags&4u){
+    uint16_t stamp=(uint16_t)T1_CCR2;
+    if(stage==1){fall=stamp;stage=2;}
+    else if(stage==2)break;
+   }
+  }
+ }
+ isolate(0); /* disable PWM even on timeout or malformed capture */
+ T1_CCER=0;T1_CR1=0;T1_BDTR=0;
+ GPIOA_MODER|=3u<<16;GPIOA_PUPDR&=~(3u<<16);
+ return ok&&!pwm_live&&(GPIOA_MODER&(3u<<10))==(3u<<10);
+}
+#endif
 static bool wait_mask(volatile uint32_t *reg,uint32_t mask,uint32_t value){
  for(uint32_t i=0;i<1000000u;i++)if((*reg&mask)==value)return true;
  return false;
@@ -287,7 +345,11 @@ static bool initialize(void){
  hil_set_led_driver(&core,led_pulse);
 #endif
 #ifdef HIL_PWM_DIAGNOSTIC
+#ifdef HIL_PWM_CAPTURE_DIAGNOSTIC
+ hil_set_pwm_capture_driver(&core,pwm_capture);
+#else
  hil_set_pwm_driver(&core,pwm_start);
+#endif
 #endif
 #endif
  RCC_APB1ENR1|=1u<<17; (void)RCC_APB1ENR1;

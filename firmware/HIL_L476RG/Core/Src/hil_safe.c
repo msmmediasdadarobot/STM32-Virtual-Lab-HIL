@@ -22,6 +22,7 @@ void hil_init(hil_safe_t *s,hil_disable_fn fn,void *context){
 void hil_set_gpio_reader(hil_safe_t *s,hil_gpio_read_fn fn){s->gpio_read=fn;}
 void hil_set_led_driver(hil_safe_t *s,hil_led_pulse_fn fn){s->led_pulse=fn;}
 void hil_set_pwm_driver(hil_safe_t *s,hil_pwm_fn fn){s->pwm=fn;}
+void hil_set_pwm_capture_driver(hil_safe_t *s,hil_pwm_capture_fn fn){s->pwm_capture=fn;}
 void hil_set_adc_reader(hil_safe_t *s,hil_adc_fn fn){s->adc=fn;}
 void hil_set_dac_driver(hil_safe_t *s,hil_dac_fn fn){s->dac=fn;}
 void hil_set_d1_reader(hil_safe_t *s,hil_d1_fn fn){s->d1=fn;}
@@ -91,6 +92,9 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    if(s->buffer){
     base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.16.0-buffered\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_buffer\":\"D1_B1_1KHZ\",\"lab_outputs_enabled\":false";
    }
+   if(s->pwm_capture){
+    base="{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.18.0-pwm-capture\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_pwm_capture\":\"PA5_TIM2_PA8_TIM1\",\"lab_outputs_enabled\":false";
+   }
    size_t n=strlen(base);memcpy(out->data,base,n);
    if(s->g1_pulse){
     const char *field=s->g1_idle&&s->g1_idle()?",\"g1_idle\":true":",\"g1_idle\":false";
@@ -152,6 +156,27 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    s->led_start_us=now;s->active_duration_us=1200000u;s->led_active=true;
    if(!s->pwm(duty)){hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"HW_FAULT\"}");return true;}
    out->type=HIL_ACK;answer_payload(out,in->seq,suffix);return true;
+  }
+ }
+ /* Fixed local PWM loopback only. The callback releases output before ACK/NACK. */
+ if(in->type==HIL_SET&&s->pwm_capture){
+  uint8_t duty=0;
+  if(exact_payload(in,"{\"diagnostic\":\"pwm_capture\",\"duty_pct\":25,\"isolated\":true}"))duty=25;
+  else if(exact_payload(in,"{\"diagnostic\":\"pwm_capture\",\"duty_pct\":50,\"isolated\":true}"))duty=50;
+  else if(exact_payload(in,"{\"diagnostic\":\"pwm_capture\",\"duty_pct\":75,\"isolated\":true}"))duty=75;
+  if(duty){
+   if(s->state!=HIL_SAFE||s->led_active){out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"BAD_STATE\"}");return true;}
+   uint16_t period=0,high=0;
+   bool ok=s->pwm_capture(duty,&period,&high);
+   isolate(s);
+   if(!ok||!period||!high||high>=period){
+    hil_fault(s);out->type=HIL_NACK;answer_payload(out,in->seq,",\"code\":\"CAPTURE_FAILED\"}");return true;
+   }
+   out->type=HIL_ACK;answer_payload(out,in->seq,",\"code\":\"OK\",\"duty_pct\":");
+   size_t n=out->len;n+=append_uint(out->data+n,duty);
+   const char *a=",\"period_ticks\":";size_t k=strlen(a);memcpy(out->data+n,a,k);n+=k;n+=append_uint(out->data+n,period);
+   const char *b=",\"high_ticks\":";k=strlen(b);memcpy(out->data+n,b,k);n+=k;n+=append_uint(out->data+n,high);
+   const char *c=",\"output_released\":true}";k=strlen(c);memcpy(out->data+n,c,k);n+=k;out->len=(uint16_t)n;return true;
   }
  }
  if(in->type==HIL_SET&&s->dac){

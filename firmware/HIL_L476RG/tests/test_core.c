@@ -6,6 +6,9 @@
 static void disable(void *p){(*(unsigned*)p)++;}
 static bool led_ok(void){return true;}
 static bool led_bad(void){return false;}
+static unsigned captures;
+static bool capture_ok(uint8_t duty,uint16_t *period,uint16_t *high){captures++;*period=1000;*high=duty*10;return true;}
+static bool capture_bad(uint8_t duty,uint16_t *period,uint16_t *high){(void)duty;*period=1000;*high=1000;return true;}
 static bool pwm_ok(uint8_t duty){return duty==50;}
 static bool adc_ok(uint16_t *raw,uint16_t *cal){*raw=1500;*cal=1650;return true;}
 static bool adc_bad(uint16_t *raw,uint16_t *cal){(void)raw;(void)cal;return false;}
@@ -88,5 +91,15 @@ int main(void){
  hil_tick(&s,1200001);assert(!s.led_active);
  assert(hil_dispatch(&s,&f,1300000,&g)&&g.type==HIL_ACK);
  f.type=HIL_STOP;assert(hil_dispatch(&s,&f,1300001,&g)&&!s.led_active);
+ hil_init(&s,disable,&disabled);hil_set_gpio_reader(&s,gpio);hil_set_pwm_capture_driver(&s,capture_ok);
+ f.type=HIL_HELLO;f.len=0;assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"0.18.0-pwm-capture"));
+ const char *pc="{\"diagnostic\":\"pwm_capture\",\"duty_pct\":25,\"isolated\":true}";
+ f.type=HIL_SET;f.len=(uint16_t)strlen(pc);memcpy(f.data,pc,f.len);
+ assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_ACK&&!s.led_active&&captures==1);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"period_ticks\":1000")&&strstr((char*)g.data,"\"high_ticks\":250")&&strstr((char*)g.data,"\"output_released\":true"));
+ f.data[0]='x';assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&captures==1);
+ memcpy(f.data,pc,f.len);hil_set_pwm_capture_driver(&s,capture_bad);
+ assert(hil_dispatch(&s,&f,3,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }

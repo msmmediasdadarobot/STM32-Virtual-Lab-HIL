@@ -14,3 +14,6 @@
 
 ## Limites et recommandations
 Le tracé est affiché après réception du tampon. Les données PC7 flottantes ne sont pas affichées et ne participent pas au verdict. La cadence nominale n'est pas étalonnée avec une référence indépendante. Le contrôle ne qualifie pas le banc intercartes, et le firmware n'active aucune sortie. Annulation côté PC seulement : une acquisition HIL déjà démarrée se termine seule à sa limite de 12 secondes. L'interface a été testée avec Qt en mode hors écran et transport simulé ; l'affichage macOS et les mesures graphiques réelles restent à valider. Aucun code DUT créé.
+
+## Recette physique des exports et de l’analyseur
+Capture opérateur sur macOS : 12 000/12 000, 52 transitions stables, 999/1000/1001 µs, PASS. Les 12 000 triplets (timestamp, B1, PC7) des deux exports CSV/JSON ont été comparés, sans divergence ; verdict et métriques recalculés à partir des données brutes identiques au rapport. PC7 non connecté : non qualifié.
