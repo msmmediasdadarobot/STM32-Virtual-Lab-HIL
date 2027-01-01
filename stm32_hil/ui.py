@@ -175,16 +175,30 @@ class LabWindow(QtWidgets.QMainWindow):
         self.momentary=QtWidgets.QPushButton("Appuyer et maintenir")
         self.momentary.setAccessibleName("Bouton poussoir virtuel momentané")
         rv.addWidget(self.momentary)
-        self.wave=QtWidgets.QComboBox(); self.wave.addItems(["DC","Sinus","Triangle","Carré"])
+        self.wave=QtWidgets.QComboBox(); self.wave.addItems(["DC","Sinus","Triangle","Carré","Rampe"])
         self.wavehz=QtWidgets.QDoubleSpinBox(); self.wavehz.setRange(.1,20); self.wavehz.setValue(1); self.wavehz.setSuffix(" Hz")
-        rv.addWidget(self.wave); rv.addWidget(self.wavehz)
+        self.generator_title=label("Générateur de signaux","heading")
+        rv.addWidget(self.generator_title); rv.addWidget(self.wave)
+        self.wavefreq_label=label("Fréquence","subtle")
+        self.waveamp_label=label("Amplitude crête","subtle")
+        self.waveduty_label=label("Rapport carré","subtle")
+        self.waveamp=QtWidgets.QDoubleSpinBox(); self.waveamp.setRange(0,1.4); self.waveamp.setDecimals(2)
+        self.waveamp.setSingleStep(.05); self.waveamp.setValue(.2); self.waveamp.setSuffix(" V")
+        self.waveduty=QtWidgets.QDoubleSpinBox(); self.waveduty.setRange(5,95); self.waveduty.setValue(50); self.waveduty.setSuffix(" %")
+        self.wavehz.setKeyboardTracking(False); self.waveamp.setKeyboardTracking(False); self.waveduty.setKeyboardTracking(False)
+        for lab,widget in ((self.wavefreq_label,self.wavehz),(self.waveamp_label,self.waveamp),(self.waveduty_label,self.waveduty)):
+            row=QtWidgets.QHBoxLayout();row.addWidget(lab,1);row.addWidget(widget);rv.addLayout(row)
+        self.wave_limits=label("", "mode", True);rv.addWidget(self.wave_limits)
         rv.addWidget(label("Sorties observées / modèle","heading"))
         self.component_title=label("Composant virtuel","heading",True); rv.addWidget(self.component_title)
         self.component=OutputComponent(); rv.addWidget(self.component)
         self.readouts=label("—",wrap=True); rv.addWidget(self.readouts)
         rv.addStretch(1)
         self.build_real_workspace()
-        split.addWidget(right)
+        right_scroll=QtWidgets.QScrollArea();right_scroll.setWidgetResizable(True)
+        right_scroll.setWidget(right);right_scroll.setMinimumWidth(265)
+        right_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        split.addWidget(right_scroll)
         split.setSizes([275,665,285])
         split.setStretchFactor(1,1)
         self.tp_list.currentItemChanged.connect(self.change_profile)
@@ -199,6 +213,8 @@ class LabWindow(QtWidgets.QMainWindow):
         self.button.toggled.connect(self.toggle_button)
         self.wave.currentTextChanged.connect(self.change_generator)
         self.wavehz.valueChanged.connect(self.change_generator)
+        self.waveamp.valueChanged.connect(self.change_generator)
+        self.waveduty.valueChanged.connect(self.change_generator)
         self.window.currentIndexChanged.connect(self.redraw)
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
@@ -307,7 +323,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.button.setChecked(False)
         self.sync_pot()
         self.button.setText("Bouton virtuel : OFF")
-        self.wave.setCurrentText("DC")
+        self.reset_generator_controls()
         self._updating=False
         self.add_log(f"Profil {p.id} configuré")
         self.update_controls(); self.redraw()
@@ -319,7 +335,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.value.setValue(self.sim.value)
         self.sync_pot()
         self.button.setChecked(False)
-        self.wave.setCurrentText('DC')
+        self.reset_generator_controls()
         self._updating=False
         self.pages.setCurrentIndex(int(self.is_real()))
         if self.is_real():
@@ -345,9 +361,7 @@ class LabWindow(QtWidgets.QMainWindow):
             widget.setVisible(p.control in ("voltage","dac_op")); widget.setEnabled(sim)
         self.pot_label.setText("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle")
 
-        wave=p.id in ("TP06","TP07")
-        for w in [self.wave,self.wavehz]:
-            w.setVisible(wave); w.setEnabled(sim)
+        self.update_generator_controls()
         self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
         self.verify.setEnabled(sim)
         available=(not sim) and self.worker is None and bool(self.port.currentData())
@@ -365,10 +379,11 @@ class LabWindow(QtWidgets.QMainWindow):
         if self.is_real(): return
         if self.sim.state==State.SAFE:
             value=self.sim.value; wave=self.sim.generator; hz=self.sim.generator_hz
+            amp=self.sim.generator_amplitude; duty=self.sim.generator_duty
             self.sim.configure(self.sim.profile)
             self.sim.set_value(value)
             if self.sim.profile.id in ("TP06","TP07"):
-                self.sim.set_generator(wave,hz)
+                self.sim.set_generator(wave,hz,amp,duty)
         self.sim.arm(); self.last_recorded=False
         self.add_log("Armement virtuel"); self.update_controls(); self.redraw()
 
@@ -396,7 +411,7 @@ class LabWindow(QtWidgets.QMainWindow):
 
     def change_value(self,v):
         if self._updating or self.is_real(): return
-        self.sim.set_value(v); self.sync_pot(); self.redraw()
+        self.sim.set_value(v); self.sync_pot(); self.update_generator_controls(); self.redraw()
 
     def sync_pot(self):
         lo,hi=self.sim.profile.limits
@@ -419,9 +434,27 @@ class LabWindow(QtWidgets.QMainWindow):
         if not self._updating and not self.is_real() and self.sim.profile.control=="button":
             self.sim.set_value(int(checked)); self.redraw()
 
+    def reset_generator_controls(self):
+        self.wave.setCurrentText("DC"); self.wavehz.setValue(1)
+        self.waveamp.setValue(.2); self.waveduty.setValue(50)
+
+    def update_generator_controls(self):
+        wave=self.sim.profile.id in ("TP06","TP07")
+        alternating=wave and self.wave.currentText()!="DC"
+        square=wave and self.wave.currentText()=="Carré"
+        if wave: self.control_title.setText("Décalage / tension DC (V)")
+        for widget,visible in ((self.generator_title,wave),(self.wave,wave),
+             (self.wavefreq_label,alternating),(self.wavehz,alternating),
+             (self.waveamp_label,alternating),(self.waveamp,alternating),
+             (self.waveduty_label,square),(self.waveduty,square),(self.wave_limits,wave)):
+            widget.setVisible(visible);widget.setEnabled(not self.is_real())
+        self.wave_limits.setText("Écrêtage virtuel : 0,2–3,0 V" if wave and self.sim.generator_clips() else
+                                 "Plage du modèle : 0,2–3,0 V")
+
     def change_generator(self,*args):
         if self._updating or self.is_real() or self.sim.profile.id not in ("TP06","TP07"): return
-        self.sim.set_generator(self.wave.currentText(),self.wavehz.value()); self.redraw()
+        self.sim.set_generator(self.wave.currentText(),self.wavehz.value(),self.waveamp.value(),self.waveduty.value())
+        self.update_generator_controls();self.redraw()
 
     def on_tick(self):
         if self.is_real(): return

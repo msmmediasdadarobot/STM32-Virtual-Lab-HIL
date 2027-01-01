@@ -30,6 +30,9 @@ class Simulation:
         self.t=0.0
         self.generator="DC"
         self.generator_hz=1.
+        self.generator_amplitude=.2
+        self.generator_duty=50.
+        self._generator_history=[(0.,self.generator,self.generator_hz,self.generator_amplitude,self.generator_duty)]
         self._pulses=[]
         self._timeline=[(0.0,float(self.value))]
         self.state=State.CONFIGURED
@@ -61,13 +64,32 @@ class Simulation:
             self._timeline.append((self.t,v))
             self._timeline=self._timeline[-2000:]
 
-    def set_generator(self, waveform: str, hz: float):
+    def set_generator(self, waveform: str, hz: float, amplitude: float=.2, duty: float=50.):
+        """Configure the virtual bipolar waveform around the voltage setpoint.
+        A changed waveform restarts its phase at the current model time.
+        Past waveform segments stay unchanged within the capture history.
+        """
         if self.profile.id not in ("TP06","TP07"):
             raise ValueError("Générateur analogique indisponible pour ce TP")
-        if waveform not in ("DC","Sinus","Triangle","Carré") or not math.isfinite(hz) or not .1<=hz<=20:
-            raise ValueError("Paramètre générateur invalide")
-        self.generator=waveform
-        self.generator_hz=hz
+        if waveform not in ("DC","Sinus","Triangle","Carré","Rampe"):
+            raise ValueError("Forme d’onde invalide")
+        for number,lo,hi in ((hz,.1,20),(amplitude,0,1.4),(duty,5,95)):
+            if isinstance(number,bool) or not isinstance(number,(int,float)) or not math.isfinite(number) or not lo<=number<=hi:
+                raise ValueError("Paramètre générateur invalide")
+        config=(waveform,float(hz),float(amplitude),float(duty))
+        if config==(self.generator,self.generator_hz,self.generator_amplitude,self.generator_duty):
+            return
+        self.generator,self.generator_hz,self.generator_amplitude,self.generator_duty=config
+        entry=(self.t,*config)
+        if self._generator_history[-1][0]==self.t:
+            self._generator_history[-1]=entry
+        else:
+            self._generator_history.append(entry)
+            self._generator_history=self._generator_history[-2000:]
+
+    def generator_clips(self):
+        a=0 if self.generator=="DC" else self.generator_amplitude
+        return self.value-a < .2-1e-12 or self.value+a > 3.+1e-12
 
     def advance(self,dt):
         if not math.isfinite(dt) or not 0<=dt<=1:
@@ -81,17 +103,24 @@ class Simulation:
         return np.asarray(values)[np.maximum(i,0)]
 
     def _analog(self,x):
-        v=self._values(x)
-        phase=x*self.generator_hz
-        if self.generator=="Sinus":
-            shape=np.sin(2*np.pi*phase)
-        elif self.generator=="Triangle":
-            shape=4*np.abs((phase+.25)%1-.5)-1
-        elif self.generator=="Carré":
-            shape=np.where(phase%1<.5,1.,-1.)
-        else:
-            shape=np.zeros_like(x)
-        return np.clip(v+0.2*shape,.2,3.0)
+        v=self._values(x).copy()
+        history=self._generator_history
+        indices=np.maximum(0,np.searchsorted([entry[0] for entry in history],x,side="right")-1)
+        for index in np.unique(indices):
+            start,wave,hz,amplitude,duty=history[index]
+            if wave=="DC": continue
+            mask=indices==index
+            phase=(x[mask]-start)*hz
+            if wave=="Sinus":
+                shape=np.sin(2*np.pi*phase)
+            elif wave=="Triangle":
+                shape=4*np.abs((phase+.25)%1-.5)-1
+            elif wave=="Carré":
+                shape=np.where(phase%1<duty/100,1.,-1.)
+            else:
+                shape=2*(phase%1)-1
+            v[mask]+=amplitude*shape
+        return np.clip(v,.2,3.0)
 
     def snapshot(self,window_s=None,rate_hz=20000) -> Snapshot:
         if window_s is None:

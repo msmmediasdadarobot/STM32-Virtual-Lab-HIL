@@ -1,4 +1,4 @@
-# État de développement — application PC 0.24.0
+# État de développement — application PC 0.25.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -35,6 +35,7 @@
 | L1 — consolidation diagnostic universel | v0.22.0 : GPIO, LED, PWM, tampon, analogique/DC et TP02 protégé ; recettes locales principales PASS (LED, B1, PWM, ADC/DAC), y compris B1 → PWM → B1 ; qualification HIL–DUT en attente |
 | L1 — espace instruments réel | v0.23.0 PC : catalogue des instruments, sélection explicite en cas de ports multiples, simulation séparée ; firmware 0.22.0 inchangé |
 | L1 — composants virtuels | v0.24.0 : LED, poussoir momentané, potentiomètre, indicateurs ADC/DAC, fréquence et PWM en simulation TP01–TP08. Aucun accès matériel. |
+| L1 — générateur analogique virtuel | v0.25.0 : DC, sinus, triangle, carré, rampe, amplitude et fréquence, rapport carré configurable, historique de réglages ; simulation TP06/TP07 uniquement |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.
