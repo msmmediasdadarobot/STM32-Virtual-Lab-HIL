@@ -12,3 +12,6 @@
 
 ## Limites
 Le code utilise une interruption SysTick et un compteur TIM2 libre, non une capture matérielle des fronts ni DMA. Documentation de référence ST RM0351, RCC et timers ; horloge HSI16 non étalonnée. La cadence réelle est à confirmer. Le contrôle temporel détecte des écarts de timestamp mais ne garantit pas l'absence de fronts non observés. Image non testée sur carte à ce stade. PC7 flottant en recette B1, exclu du verdict. Pas de graphique tamponné dans cette version, export CLI JSON/CSV. Aucun stimulus actif. Contrôle de développement distinct.
+
+## Recette opérateur — 1er janvier 2027
+Deux captures réelles de 12 000/12 000 sans erreur de transfert. Première : zéro transition B1 stable, INCONCLUSIF. Seconde : 33 transitions stables, PASS. Durée 11,999 s, cadence 1 000 éch./s sur la base interne, écarts 999/1 000/1 001 µs (min/moy/max). Ne constitue pas un étalonnage indépendant ou une qualification de l'interface intercartes.

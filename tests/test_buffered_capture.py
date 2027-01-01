@@ -47,3 +47,20 @@ def test_guard_and_timing():
     r=summarize([i*2000 for i in range(COUNT)],[2*((i//1000)%2) for i in range(COUNT)])
     assert r["verdict"]=="INCONCLUSIF" and not r["timing_ok"]
     assert summarize([i*1000 for i in range(COUNT)],[0]*COUNT)["verdict"]=="INCONCLUSIF"
+
+def test_progress_and_cancel(monkeypatch):
+    from stm32_hil.buffered_capture import CaptureCancelled
+    monkeypatch.setattr("time.sleep",lambda _:None)
+    stages=[]
+    r=capture("mock",isolated=True,serial_factory=MockBuffer,on_progress=lambda *v:stages.append(v))
+    assert stages[0]==("acquisition",0,COUNT)
+    assert stages[-1]==("transfert",COUNT,COUNT)
+    assert r["completed"]==COUNT
+    MockBuffer.writes.clear()
+    with pytest.raises(CaptureCancelled):
+        capture("mock",isolated=True,serial_factory=MockBuffer,cancelled=lambda:True)
+    assert MockBuffer.writes==[]
+    with pytest.raises(CaptureCancelled):
+        capture("mock",isolated=True,serial_factory=MockBuffer,
+                cancelled=lambda:MockBuffer.writes.count("buffer_next")>=2)
+    assert MockBuffer.writes.count("buffer_next")==2

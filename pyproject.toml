@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stm32-virtual-lab-hil"
-version = "0.16.0"
+version = "0.17.0"
 description = "Laboratoire pédagogique STM32 NUCLEO-L476RG — simulation et diagnostic HIL"
 requires-python = ">=3.11,<3.15"
 dependencies = [

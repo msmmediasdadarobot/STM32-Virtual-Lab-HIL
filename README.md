@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.16.0 : simulation locale, diagnostic série et observation D1.
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Version 0.17.0 : simulation locale, diagnostic série, observation D1 et analyseur tamponné B1.
 
 ## Démarrage
 
@@ -34,7 +34,7 @@ Choisir Simulation, sélectionner un TP, armer et démarrer le banc. Modifier la
 | 07 | ADC : conversion |
 | 08 | DAC : génération analogique |
 
-La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel reste limité au diagnostic HELLO/CAPS et à la lecture D1. Les sorties de laboratoire sont verrouillées ; toute liaison DUT exige une interface protégée et vérifiée.
+La simulation utilise des modèles de DUT de référence, non le binaire étudiant. Le mode réel propose les diagnostics HELLO/CAPS, D1, B1 tamponné et la recette TP02 dédiée sous conditions de protection. Les sorties de laboratoire sont verrouillées ; toute liaison DUT exige une interface protégée et vérifiée.
 
 ## Premier essai matériel (HIL seule)
 
@@ -97,3 +97,5 @@ Le script C nécessite un compilateur C11 (GCC ou Clang) et un shell POSIX.
 - [Évaluation D1 hors ligne](docs/blackbox.md) (PC 0.15.0), [contrôle qualité](reports/controle_qualite_0.15.md) : import d'exports D1, calcul des bornes de fréquence/duty par cycle, distinction qualification lente et TP01 contractuel. Aucun accès matériel requis.
 
 - [Capture tamponnée B1 HIL seule](docs/essai_buffered_hil.md) (0.16.0), [firmware](firmware/HIL_L476RG/images/hil_buffered_v0.16.0.hex), [rapport qualité](reports/controle_qualite_0.16.md). Diagnostic lecture seule par terminal ; aucun câblage requis.
+
+- [Analyseur tamponné B1 graphique](docs/analyseur_buffered_hil.md) (PC 0.17.0), [contrôle qualité](reports/controle_qualite_0.17.md). Firmware 0.16.0 conservé. HIL seule, sans résistance ni DUT.

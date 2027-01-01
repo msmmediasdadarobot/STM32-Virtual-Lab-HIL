@@ -33,7 +33,10 @@ def summarize(t,bits):
                 timing_ok=timing_ok,b1_stable_transitions=transitions,
                 verdict="PASS" if timing_ok and transitions>=2 else "INCONCLUSIF")
 
-def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=.25,on_start=None):
+class CaptureCancelled(Exception):
+    """Host cancelled; any ongoing isolated acquisition stops at its fixed limit."""
+
+def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=.25,on_start=None,on_progress=None,cancelled=None):
     if isolated is not True:raise ValueError("Confirmer HIL seule, sans DUT ni câblage")
     if not 0<timeout<=10 or not 0<=poll_interval<=1:raise ValueError("Temporisation invalide")
     if serial_factory is None:
@@ -41,14 +44,19 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=
         serial_factory=Serial
     report={"mode":"hil_buffered_b1","requested":COUNT,"completed":0,"error":None,"hil":None}
     t=[];bits=[];seq=0;last=None
+    def check_cancel():
+        if cancelled and cancelled():raise CaptureCancelled("Capture PC annulée ; la HIL termine seule sa capture limitée.")
+    check_cancel()
     with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
         def exchange(command,kind):
             nonlocal seq,last
+            check_cancel()
             seq+=1
             raw=Frame.json(Kind.HELLO,seq,{"diagnostic":command},flags=1).encode()
             if link.write(raw)!=len(raw):raise ProtocolError("Écriture partielle")
             decoder=Decoder();end=time.monotonic()+timeout
             while time.monotonic()<end:
+                check_cancel()
                 first=link.read(1)
                 if not first:continue
                 n=min(getattr(link,"in_waiting",0),1024)
@@ -77,6 +85,7 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=
         state,n=status(exchange("buffer_start",Kind.STATUS))
         if state!=1:raise ProtocolError("Acquisition non démarrée")
         if on_start:on_start()
+        if on_progress:on_progress("acquisition",n,COUNT)
         end=time.monotonic()+18
         previous=n
         while state!=2:
@@ -85,6 +94,7 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=
             state,n=status(exchange("buffer_status",Kind.STATUS))
             if state==0 or n<previous:raise ProtocolError("Acquisition interrompue")
             previous=n
+            if on_progress:on_progress("acquisition",n,COUNT)
         while len(t)<COUNT:
             f=exchange("buffer_next",Kind.SAMPLES)
             if len(f.payload)<4:raise ProtocolError("Page tronquée")
@@ -95,9 +105,19 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=
                 if level>3 or (t and stamp<=t[-1]) or (not t and stamp!=0):
                     raise ProtocolError("Échantillon invalide")
                 t.append(stamp);bits.append(level)
+            if on_progress:on_progress("transfert",len(t),COUNT)
+    check_cancel()
     report.update(completed=len(t),time_us=t,b1_pc13=[(x>>1)&1 for x in bits],
                   d1_pc7_unconnected=[x&1 for x in bits],summary=summarize(t,bits))
     return report
+
+def write_csv(path,report):
+    with Path(path).open("w",newline="",encoding="utf-8") as f:
+        writer=csv.writer(f);writer.writerow(["time_us","b1_pc13","d1_pc7_unconnected"])
+        writer.writerows(zip(report["time_us"],report["b1_pc13"],report["d1_pc7_unconnected"],strict=True))
+
+def write_json(path,report):
+    Path(path).write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
 
 def main(argv=None):
     p=argparse.ArgumentParser(description="Recette tamponnée HIL seule, sans sortie active")
@@ -108,11 +128,8 @@ def main(argv=None):
     try:
         def started():print("Capture démarrée (12 s) : appuyer et relâcher B1 plusieurs fois.",file=sys.stderr,flush=True)
         r=capture(a.port,isolated=True,on_start=started)
-        if a.report:a.report.write_text(json.dumps(r,indent=2)+"\n",encoding="utf-8")
-        if a.csv:
-            with a.csv.open("w",newline="",encoding="utf-8") as f:
-                writer=csv.writer(f);writer.writerow(["time_us","b1_pc13","d1_pc7_unconnected"])
-                writer.writerows(zip(r["time_us"],r["b1_pc13"],r["d1_pc7_unconnected"]))
+        if a.report:write_json(a.report,r)
+        if a.csv:write_csv(a.csv,r)
         print(json.dumps({k:v for k,v in r.items() if k not in ("time_us","b1_pc13","d1_pc7_unconnected")},indent=2))
         return 0 if r["summary"]["verdict"]=="PASS" else 2
     except (OSError,ValueError,TimeoutError) as exc:
