@@ -16,3 +16,6 @@
 - D1/B1 sont deux entrées de la HIL. La comparaison ne constitue pas une mesure de validation d'un programme DUT.
 - Le shield et les échanges HIL–DUT restent à qualifier. Aucun code DUT livré. Aucun nouveau firmware, aucune modification du brochage ni activation des voies de laboratoire.
 - Contrôle de développement séparé, non certification tierce.
+
+## Recette graphique physique et correctif PC v0.10.1
+Capture d'écran opérateur macOS : 120/120, accord 100 %, quatre transitions D1, verdict PASS. Les deux chronogrammes réels sont affichés. La commande python -m stm32_hil.ui ne lançait pas la fenêtre : le module définissait main() sans l'appeler lors de son exécution directe. Le point d'entrée __main__ est ajouté et couvert par un test subprocess Qt offscreen, qui vérifie la présence d'une fenêtre visible. La commande installée stm32-hil reste également disponible. Firmware 0.9.0 inchangé. 75 tests Python réussis en environnement Linux Qt offscreen ; lancement principal sur macOS à confirmer.

@@ -194,7 +194,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.capture_d1.clicked.connect(self.open_d1_monitor)
         self.tp_list.setCurrentRow(5)
         self.change_mode()
-        self.add_log("MVP 0.10.0 prêt. Mode réel : diagnostic et analyseur D1 en lecture seule.")
+        self.add_log(f"MVP {__version__} prêt. Mode réel : diagnostic et analyseur D1 en lecture seule.")
 
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
@@ -422,3 +422,6 @@ def main():
     app=QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     win=LabWindow(); win.show()
     return app.exec()
+
+if __name__ == "__main__":
+    raise SystemExit(main())
