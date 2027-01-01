@@ -9,7 +9,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_
 from unicorn.arm_const import UC_ARM_REG_SP
 from stm32_hil.protocol import Frame,Kind,Decoder
 
-def boot(image,requests,gpio_levels=None,led=False):
+def boot(image,requests,gpio_levels=None,led=False,pwm=False):
     b=Path(image).read_bytes()
     sp,pc=struct.unpack_from("<II",b)
     assert sp==0x20018000 and pc&1 and 0x08000000<=pc<0x08000000+len(b)
@@ -51,7 +51,18 @@ def boot(image,requests,gpio_levels=None,led=False):
         if address==0x40004428:
             response.append(value&255)
             if not value&255:
-                decoded.extend(decoder.feed(bytes(response)));response.clear()
+                frames=decoder.feed(bytes(response));decoded.extend(frames);response.clear()
+                if pwm and frames:
+                    f=frames[-1];o=f.object()
+                    if f.kind==Kind.ACK and "duty_pct" in o:
+                        assert get(0x40000028)==15 and get(0x4000002c)==999
+                        assert get(0x40000034)==o["duty_pct"]*10
+                        assert get(0x40000000)&1 and get(0x40000020)&1
+                        assert (get(0x48000000)>>10)&3==2
+                        assert (get(0x48000020)>>20)&15==1
+                    elif f.kind==Kind.ACK:
+                        assert get(0x40000000)==0 and get(0x40000020)==0
+                        assert (get(0x48000000)>>10)&3==3
                 if chunks:queue.extend(chunks.popleft())
                 else:uc.emu_stop()
     u.hook_add(UC_HOOK_MEM_READ,read)
@@ -69,6 +80,24 @@ def boot(image,requests,gpio_levels=None,led=False):
     return decoded
 
 if __name__=="__main__":
+    if len(sys.argv)>2 and sys.argv[2]=="--pwm":
+        req=[Frame.json(Kind.HELLO,1,{"version":1}).encode()]
+        for d in (25,50,75):
+            req.extend([Frame.json(Kind.SET,len(req)+1,{"diagnostic":"pwm_led","duty_pct":d,"isolated":True}).encode(),
+                        Frame.json(Kind.HELLO,len(req)+2,{"version":1}).encode(),
+                        Frame(Kind.STOP,len(req)+3).encode(),
+                        Frame.json(Kind.HELLO,len(req)+4,{"version":1}).encode()])
+        req.append(Frame(Kind.ARM,len(req)+1).encode())
+        result=boot(sys.argv[1],req,[],pwm=True)
+        assert result[0].object()["firmware"]=="0.6.0-pwm"
+        for i,d in enumerate((25,50,75)):
+            a,b,c,e=result[1+4*i:5+4*i]
+            assert a.kind==Kind.ACK and a.object()["duty_pct"]==d and a.object()["registers_ok"] is True
+            assert b.object()["physical_outputs"] is True
+            assert c.kind==Kind.ACK and e.object()["physical_outputs"] is False
+        assert result[-1].kind==Kind.NACK
+        print("PASS: Cortex-M4 TIM2/PA5 register configuration 25/50/75%, STOP and ARM refusal (mock MMIO)")
+        raise SystemExit(0)
     if len(sys.argv)>2 and sys.argv[2]=="--led":
         req=[Frame.json(Kind.HELLO,1,{"version":1}).encode(),
              Frame.json(Kind.SET,2,{"diagnostic":"led_pulse","isolated":True}).encode(),

@@ -1,4 +1,4 @@
-# État de développement — 0.5.0
+# État de développement — 0.6.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -12,7 +12,8 @@
 | L1 — téléversement et essai VCP physique | HELLO/CAPS validé sur macOS (preuve opérateur) |
 | L1 — stabilité USB sur 100 dialogues | PASS, 100/100 sur macOS (v0.3.0) |
 | L1 — entrée GPIO B1/PC13 isolée | PASS réel, 200/200 et 26 transitions stables (v0.4.0) |
-| L1 — sortie GPIO LD2/PA5 isolée | v0.5.0 compilé et testé en émulation ; essai réel à réaliser |
+| L1 — sortie GPIO LD2/PA5 isolée | v0.5.0 : 3/3 ACK et IDR, STOP confirmé ; observation visuelle à confirmer |
+| L1 — PWM TIM2/PA5 isolé | v0.6.0 compilé, tests hôte et émulation PASS ; essai réel à réaliser |
 | L1 — firmware actif, validation sur cartes | À réaliser |
 | Validation en boîte noire TP01–TP04 sur capture importée | Disponible |
 | L2 et suivants — bus, modèles avancés, TP09–TP16, distribution | Hors périmètre |

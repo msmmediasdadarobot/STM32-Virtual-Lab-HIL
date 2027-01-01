@@ -63,8 +63,36 @@ static bool led_pulse(void){
  return false;
 }
 #endif
+#ifdef HIL_PWM_DIAGNOSTIC
+#define TIM2_BASE 0x40000000u
+#define TIM2_CR1 REG32(TIM2_BASE+0x00)
+#define TIM2_EGR REG32(TIM2_BASE+0x14)
+#define TIM2_CCMR1 REG32(TIM2_BASE+0x18)
+#define TIM2_CCER REG32(TIM2_BASE+0x20)
+#define TIM2_CNT REG32(TIM2_BASE+0x24)
+#define TIM2_PSC REG32(TIM2_BASE+0x28)
+#define TIM2_ARR REG32(TIM2_BASE+0x2c)
+#define TIM2_CCR1 REG32(TIM2_BASE+0x34)
+static bool pwm_live;
+static bool pwm_start(uint8_t duty){
+ if(duty!=25&&duty!=50&&duty!=75)return false;
+ RCC_APB1ENR1|=1u;(void)RCC_APB1ENR1;
+ RCC_APB1RSTR1|=1u;RCC_APB1RSTR1&=~1u;
+ TIM2_CR1=0;TIM2_CCER=0;TIM2_PSC=15;TIM2_ARR=999;TIM2_CCR1=(uint32_t)duty*10u;
+ TIM2_CCMR1=(6u<<4)|(1u<<3);TIM2_CR1=1u<<7;TIM2_EGR=1;TIM2_CNT=0;
+ GPIOA_OTYPER&=~(1u<<5);GPIOA_PUPDR&=~(3u<<10);
+ GPIOA_AFRL=(GPIOA_AFRL&~(15u<<20))|(1u<<20);
+ GPIOA_MODER=(GPIOA_MODER&~(3u<<10))|(2u<<10);
+ pwm_live=true;TIM2_CCER=1;TIM2_CR1|=1;
+ return TIM2_PSC==15&&TIM2_ARR==999&&TIM2_CCR1==(uint32_t)duty*10u&&
+        (TIM2_CCER&1u)&&(TIM2_CR1&1u);
+}
+#endif
 static void isolate(void *unused){
  (void)unused;
+#ifdef HIL_PWM_DIAGNOSTIC
+ if(pwm_live){GPIOA_MODER|=3u<<10;TIM2_CCER=0;TIM2_CR1=0;RCC_APB1ENR1&=~1u;pwm_live=false;}
+#endif
 #ifdef HIL_LED_PULSE_DIAGNOSTIC
  if(led_live){GPIOA_MODER|=3u<<10;GPIOA_BSRR=1u<<21;led_live=false;}
 #endif
@@ -90,6 +118,9 @@ static bool initialize(void){
  hil_set_gpio_reader(&core,read_button);
 #ifdef HIL_LED_PULSE_DIAGNOSTIC
  hil_set_led_driver(&core,led_pulse);
+#endif
+#ifdef HIL_PWM_DIAGNOSTIC
+ hil_set_pwm_driver(&core,pwm_start);
 #endif
 #endif
  RCC_APB1ENR1|=1u<<17; (void)RCC_APB1ENR1;

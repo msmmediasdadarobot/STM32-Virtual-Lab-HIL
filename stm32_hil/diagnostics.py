@@ -34,14 +34,17 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
     group=parser.add_mutually_exclusive_group()
     group.add_argument("--port",help="Port HIL explicitement identifié")
     group.add_argument("--auto",action="store_true",help="Tester seulement si un seul candidat USB ST")
-    parser.add_argument("--led-test",action="store_true",help="Trois impulsions LD2/PA5, HIL seule")
+    active=parser.add_mutually_exclusive_group()
+    active.add_argument("--pwm-test",action="store_true",help="PWM TIM2/LD2 25/50/75 %, HIL seule")
+    active.add_argument("--led-test",action="store_true",help="Trois impulsions LD2/PA5, HIL seule")
     parser.add_argument("--isolated",action="store_true",help="Confirmer HIL seule sans fils, DUT ou shield")
     parser.add_argument("--button",action="store_true",help="Échantillonner PC13/B1 en lecture seule avec firmware GPIO 0.4")
     parser.add_argument("--repeat",type=int,default=1,help="Nombre de dialogues HELLO/CAPS (1–1000)")
     parser.add_argument("--report",type=Path,help="Enregistrer le résultat JSON localement")
     args=parser.parse_args(argv)
-    if args.led_test and (not args.isolated or not args.port or args.button or args.repeat!=1):parser.error("--led-test nécessite --isolated et --port, sans --button ni --repeat")
-    if args.isolated and not args.led_test:parser.error("--isolated nécessite --led-test")
+    active_test=args.led_test or args.pwm_test
+    if active_test and (not args.isolated or not args.port or args.button or args.repeat!=1):parser.error("Le test actif nécessite --isolated et --port, sans --button ni --repeat")
+    if args.isolated and not active_test:parser.error("--isolated nécessite --led-test ou --pwm-test")
     if not 1<=args.repeat<=1000:parser.error("--repeat doit être compris entre 1 et 1000")
     if args.button and args.repeat<2:parser.error("--button nécessite --repeat (au moins 2)")
     if args.repeat>1 and not (args.port or args.auto):parser.error("--repeat nécessite --port ou --auto")
@@ -52,13 +55,13 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
         port=choose(items,args.port,args.auto)
         if port:
             report["selected_port"]=port
-            if args.led_test:
-                campaign=led_fn(port)
+            if active_test:
+                campaign=led_fn(port,pwm=True) if args.pwm_test else led_fn(port)
                 report["campaign"]=campaign
                 report["hil"]=campaign["hil"]
                 if campaign["error"] or campaign["completed"]!=campaign["requested"] or not campaign["stop_ack"]:
                     raise ValueError(campaign["error"] or "Test LD2 incomplet")
-                report["status"]="hil_led_test_ok"
+                report["status"]="hil_pwm_test_ok" if args.pwm_test else "hil_led_test_ok"
                 caps=campaign["hil"]
             elif args.repeat>1:
                 campaign=repeat_fn(port,args.repeat,gpio=True) if args.button else repeat_fn(port,args.repeat)
@@ -72,7 +75,7 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
                 report["hil"]=caps
             if caps.get("qualified") is not False or caps.get("physical_outputs") is not False:
                 raise ValueError("CAPS non conforme au diagnostic verrouillé (aucune activation envoyée)")
-            if args.led_test:pass
+            if active_test:pass
             elif args.button:
                 report["status"]="hil_gpio_input_ok" if campaign["gpio"]["verdict"]=="PASS" else "hil_gpio_input_inconclusive"
                 if report["status"]!="hil_gpio_input_ok":code=2

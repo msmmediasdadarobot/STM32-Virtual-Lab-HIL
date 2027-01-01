@@ -46,3 +46,6 @@ Sur HIL seule, HELLO avec JSON compact `{"diagnostic":"gpio_input"}` obtient CAP
 
 ## Extension LED diagnostic 0.5
 Pour la HIL seule, SET avec JSON compact `{"diagnostic":"led_pulse","isolated":true}` demande une impulsion LD2/PA5 de durée fixe 500 ms. ACK corrélé contient led_raw=1 (lecture IDR) et duration_ms=500. Les autres commandes actives sont refusées, y compris ARM. CAPS déclare diagnostic_led=PA5, lab_outputs_enabled=false et physical_outputs=true durant l'impulsion. Le retour à l'état inactif est automatique par logiciel ou immédiat via STOP/FAULT. Ce canal local est également exposé sur le connecteur ; aucun matériel externe ne doit être raccordé.
+
+## Extension PWM diagnostic 0.6
+Firmware 0.6.0-pwm, diagnostic_pwm=TIM2_CH1_PA5. SET canonique : `{"diagnostic":"pwm_led","duty_pct":25,"isolated":true}` (25, 50 ou 75 seulement), durée nominale fixe 1200 ms. ACK corrélé : duty_pct, frequency_hz_nominal=1000, duration_ms=1200, registers_ok=true. CAPS physical_outputs=true pendant l'activation isolée ; qualified=false, lab_outputs_enabled=false invariants. STOP et expiration désactivent TIM2/PA5. Aucune commande de laboratoire ni ARM autorisée. HIL seule obligatoire.

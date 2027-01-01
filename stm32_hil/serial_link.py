@@ -97,10 +97,13 @@ def probe_many(port: str, count=100, timeout=2.0, serial_factory=None, interval=
         report["roundtrip_ms"]={k:round(v,3) for k,v in (("min",min(times)),("mean",mean(times)),("max",max(times)))}
     return report
 
-def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0):
+def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=False):
     """Fixed onboard LD2 test, HIL isolated. No arbitrary channel command."""
     if type(count) is not int or not 1<=count<=5 or not .6<=delay<=2 or not 0<timeout<=10:
         raise ValueError("Paramètres de test LED hors limites")
+    if pwm:
+        if count!=3:raise ValueError("Trois rapports cycliques fixes requis")
+        delay=max(delay,1.5)
     if serial_factory is None:
         from serial import Serial
         serial_factory=Serial
@@ -132,10 +135,11 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0):
         raise TimeoutError("Aucune réponse à "+kind.name)
     def verify_caps(c):
         if (c.get("device")!="STM32-Virtual-Lab-HIL" or c.get("protocol")!=1
-            or c.get("firmware")!="0.5.0-led-pulse" or c.get("diagnostic_led")!="PA5"
+            or c.get("firmware")!=("0.6.0-pwm" if pwm else "0.5.0-led-pulse")
+            or c.get("diagnostic_pwm" if pwm else "diagnostic_led")!=("TIM2_CH1_PA5" if pwm else "PA5")
             or c.get("qualified") is not False or c.get("lab_outputs_enabled") is not False
             or c.get("physical_outputs") is not False):
-            raise ProtocolError("Firmware LED v0.5 requis, HIL inactive et isolée")
+            raise ProtocolError("Firmware diagnostic attendu, HIL inactive et isolée")
     try:
         with serial_factory(port,baudrate=115200,timeout=.05,write_timeout=.5) as link:
             # Allow the ST-LINK VCP to settle. Retry only the initial read-only
@@ -155,12 +159,21 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0):
             verify_caps(caps);report["hil"]=caps
             try:
                 for i in range(count):
-                    ack=exchange(link,Kind.SET,{"diagnostic":"led_pulse","isolated":True})
-                    if ack.get("led_raw")!=1 or ack.get("duration_ms")!=500:
-                        raise ProtocolError("Lecture PA5 non conforme")
+                    if pwm:
+                        duty=(25,50,75)[i]
+                        ack=exchange(link,Kind.SET,{"diagnostic":"pwm_led","duty_pct":duty,"isolated":True})
+                        if (ack.get("duty_pct")!=duty or ack.get("frequency_hz_nominal")!=1000
+                            or ack.get("duration_ms")!=1200 or ack.get("registers_ok") is not True):
+                            raise ProtocolError("Registres TIM2 non conformes")
+                        pulse={"index":i+1,"duty_pct":duty,"frequency_hz_nominal":1000,"registers_ok":True}
+                    else:
+                        ack=exchange(link,Kind.SET,{"diagnostic":"led_pulse","isolated":True})
+                        if ack.get("led_raw")!=1 or ack.get("duration_ms")!=500:
+                            raise ProtocolError("Lecture PA5 non conforme")
+                        pulse={"index":i+1,"led_raw":1}
                     time.sleep(delay)
                     verify_caps(exchange(link,Kind.HELLO,hello))
-                    report["pulses"].append({"index":i+1,"led_raw":1,"auto_released":True})
+                    report["pulses"].append(dict(pulse,auto_released=True))
                     report["completed"]=i+1
                     if i+1<count:time.sleep(.3)
             finally:

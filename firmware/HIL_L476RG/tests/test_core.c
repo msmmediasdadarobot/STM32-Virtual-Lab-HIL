@@ -6,6 +6,7 @@
 static void disable(void *p){(*(unsigned*)p)++;}
 static bool led_ok(void){return true;}
 static bool led_bad(void){return false;}
+static bool pwm_ok(uint8_t duty){return duty==50;}
 int main(void){
  assert(hil_crc16((const uint8_t*)"123456789",9)==0x29b1);
  uint8_t bytes[HIL_ENCODED_MAX+1];hil_frame_t f={0},g;
@@ -33,5 +34,11 @@ int main(void){
  f.type=HIL_STOP;assert(hil_dispatch(&s,&f,600001,&g)&&!s.led_active);
  f.type=HIL_SET;hil_set_led_driver(&s,led_bad);
  assert(hil_dispatch(&s,&f,700000,&g)&&g.type==HIL_NACK&&s.state==HIL_FAULT&&!s.led_active);
+ hil_init(&s,disable,&disabled);hil_set_pwm_driver(&s,pwm_ok);
+ const char *pw="{\"diagnostic\":\"pwm_led\",\"duty_pct\":50,\"isolated\":true}";
+ f.len=(uint16_t)strlen(pw);memcpy(f.data,pw,f.len);f.type=HIL_SET;
+ assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_ACK&&s.led_active);
+ hil_tick(&s,1199999);assert(s.led_active);hil_tick(&s,1200000);assert(!s.led_active);
+ f.data[0]='x';assert(hil_dispatch(&s,&f,1200001,&g)&&g.type==HIL_NACK&&!s.led_active);
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }
