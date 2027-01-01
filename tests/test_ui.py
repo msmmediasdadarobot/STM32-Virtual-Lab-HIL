@@ -43,3 +43,57 @@ def test_capture_import(app,tmp_path,monkeypatch):
     assert "INCONCLUSIF" in win.log.toPlainText()
     assert not win.start.isEnabled()
     win.close()
+
+
+def test_real_workspace_and_port_disambiguation(app,tmp_path,monkeypatch):
+    # No real serial IO: list only and route to a fake modal instrument.
+    import stm32_hil.ui as ui
+    import stm32_hil.pwm_monitor as pwm_monitor
+    known=[("/dev/cu.debug-console","n/a"),("/dev/cu.usbmodem1303","STM32 STLink"),
+           ("/dev/cu.usbmodem1403","STM32 STLink")]
+    monkeypatch.setattr(ui,"ports",lambda:known)
+    called=[]
+    class FakeDialog:
+        def __init__(self,port,parent): called.append(port)
+        def exec(self): pass
+        def deleteLater(self): pass
+    monkeypatch.setattr(pwm_monitor,"PWMMonitor",FakeDialog)
+    win=LabWindow(tmp_path/"test.sqlite3")
+    win.show(); app.processEvents()
+    assert win.pages.currentIndex()==0
+    win.open_pwm_monitor()
+    assert called==[]
+    win.mode.setCurrentIndex(1)
+    assert win.pages.currentIndex()==1 and win.port.currentData() is None
+    assert not win.pwm_measure.isEnabled() and not win.connect.isEnabled()
+    assert not win.start.isEnabled() and not win.arm.isEnabled()
+    assert "Non qualifié" in win.status.text()
+    win.port.setCurrentIndex(win.port.findData("/dev/cu.usbmodem1303"))
+    assert win.pwm_measure.isEnabled()
+    win.pwm_measure.click()
+    assert called==["/dev/cu.usbmodem1303"]
+    win.refresh_ports()
+    assert win.port.currentData()=="/dev/cu.usbmodem1303"
+    known[:]=[("/dev/cu.usbmodem1503","STM32 STLink")]
+    win.refresh_ports()
+    assert win.port.currentData() is None
+    assert not win.pwm_measure.isEnabled()
+    win.mode.setCurrentIndex(0)
+    assert win.pages.currentIndex()==0
+    win.close()
+
+
+def test_single_stlink_preselected_and_real_import(app,tmp_path,monkeypatch):
+    import json
+    import stm32_hil.ui as ui
+    monkeypatch.setattr(ui,"ports",lambda:[("debug","n/a"),("hil","STM32 STLink")])
+    path=tmp_path/"capture.json"
+    path.write_text(json.dumps(dict(profile="TP01",start_us=0,end_us=1000000,lost_events=0,events=[])))
+    monkeypatch.setattr(QtWidgets.QFileDialog,"getOpenFileName",lambda *a:(str(path),"JSON"))
+    win=LabWindow(tmp_path/"test.sqlite3")
+    win.show(); win.mode.setCurrentIndex(1); app.processEvents()
+    assert win.port.currentData()=="hil" and win.connect.isEnabled()
+    assert win.real_import.isVisible()
+    win.real_import.click()
+    assert "CAPTURE IMPORTÉE" in win.real_log.toPlainText()
+    win.close()

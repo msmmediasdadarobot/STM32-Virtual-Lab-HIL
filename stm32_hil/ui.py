@@ -23,6 +23,8 @@ QLabel#brand {font-size:22px;font-weight:700;color:#f4f7fa}
 QLabel#heading {font-size:15px;font-weight:700;color:#d1e6f7}
 QLabel#mode {color:#f9ca74;font-weight:bold}
 QLabel#subtle {color:#aebfcf}
+QLabel#instrumentTitle {font-size:17px;font-weight:700;color:#e6f3ff}
+QLabel#instrumentKind {color:#77d5c7;font-weight:600;font-size:12px}
 QLabel#readout {font-size:30px;color:#55dbbd;font-weight:bold}
 QPushButton {background:#2b4050;border:1px solid #496479;border-radius:5px;padding:7px 12px}
 QPushButton:hover {background:#38586b}
@@ -104,7 +106,9 @@ class LabWindow(QtWidgets.QMainWindow):
         self.banner=label("SIMULATION — DUT de référence modélisée. Aucun signal physique.","mode",True)
         outer.addWidget(self.banner)
         split=QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
-        outer.addWidget(split,1)
+        self.pages=QtWidgets.QStackedWidget()
+        outer.addWidget(self.pages,1)
+        self.pages.addWidget(split)
         left,lv=panel()
         lv.addWidget(label("Travaux pratiques","heading"))
         self.tp_list=QtWidgets.QListWidget()
@@ -165,19 +169,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.visual=label("—","readout"); rv.addWidget(self.visual)
         self.readouts=label("—",wrap=True); rv.addWidget(self.readouts)
         rv.addStretch(1)
-        self.port_panel, pvl=panel()
-        pvl.addWidget(label("Diagnostic HIL USB","heading"))
-        self.port=QtWidgets.QComboBox()
-        pvl.addWidget(self.port)
-        self.refresh=QtWidgets.QPushButton("Actualiser les ports"); pvl.addWidget(self.refresh)
-        self.connect=QtWidgets.QPushButton("Identifier HIL (HELLO)"); pvl.addWidget(self.connect)
-        self.capture_d1=QtWidgets.QPushButton("Analyseur réel D1"); pvl.addWidget(self.capture_d1)
-        self.capture_buffered=QtWidgets.QPushButton("Analyseur tamponné B1 — 1 kHz"); pvl.addWidget(self.capture_buffered)
-        self.pwm_measure=QtWidgets.QPushButton("Mesure PWM matérielle — recette"); pvl.addWidget(self.pwm_measure)
-        self.analog_measure=QtWidgets.QPushButton("Oscilloscope analogique — recette"); pvl.addWidget(self.analog_measure)
-        self.tp02_real=QtWidgets.QPushButton("Recette protégée TP02"); pvl.addWidget(self.tp02_real)
-        self.real_result=label("Aucun port ouvert.","subtle",True); pvl.addWidget(self.real_result)
-        rv.addWidget(self.port_panel)
+        self.build_real_workspace()
         split.addWidget(right)
         split.setSizes([275,665,285])
         split.setStretchFactor(1,1)
@@ -194,6 +186,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
         self.import_capture.clicked.connect(self.do_import_capture)
+        self.port.currentIndexChanged.connect(self.port_changed)
         self.refresh.clicked.connect(self.refresh_ports)
         self.connect.clicked.connect(self.do_probe)
         self.capture_d1.clicked.connect(self.open_d1_monitor)
@@ -205,8 +198,79 @@ class LabWindow(QtWidgets.QMainWindow):
         self.change_mode()
         self.add_log(f"MVP {__version__} prêt. Mode réel : diagnostic D1, acquisition B1 tamponnée, mesure PWM, oscilloscope analogique et recette TP02 protégée.")
 
+    def build_real_workspace(self):
+        page=QtWidgets.QWidget()
+        self.pages.addWidget(page)
+        layout=QtWidgets.QVBoxLayout(page)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(12)
+        self.port_panel, pvl=panel()
+        pvl.addWidget(label("Connexion à la carte HIL","instrumentTitle"))
+        row=QtWidgets.QHBoxLayout()
+        self.port=QtWidgets.QComboBox()
+        row.addWidget(self.port,1)
+        self.refresh=QtWidgets.QPushButton("Actualiser les ports")
+        self.connect=QtWidgets.QPushButton("Identifier HIL (HELLO)")
+        self.connect.setObjectName("primary")
+        row.addWidget(self.refresh); row.addWidget(self.connect)
+        pvl.addLayout(row)
+        self.real_result=label("Aucun port ouvert.","subtle",True)
+        pvl.addWidget(self.real_result)
+        layout.addWidget(self.port_panel)
+        layout.addWidget(label("Instruments de diagnostic","heading"))
+        scroll=QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        content=QtWidgets.QWidget()
+        grid=QtWidgets.QGridLayout(content)
+        grid.setContentsMargins(0,0,0,0)
+        grid.setSpacing(10)
+        specs=[
+            ("capture_d1","NUMÉRIQUE · LECTURE SEULE","Analyseur logique D1",
+             "PC7 · observation lente. DUT uniquement avec voie protégée vérifiée.","Ouvrir D1"),
+            ("capture_buffered","NUMÉRIQUE · HIL SEULE","Analyseur tamponné",
+             "B1 · 12 000 points à 1 kHz nominal. Aucun câble externe.","Ouvrir B1"),
+            ("pwm_measure","PWM · BOUCLE LOCALE","Fréquencemètre PWM",
+             "D13 (PA5) → 1–4,7 kΩ → D7 (PA8). DUT déconnectée.","Ouvrir PWM"),
+            ("analog_measure","ANALOGIQUE · BOUCLE LOCALE","Oscilloscope ADC / DAC",
+             "A2 (PA4) → 1–4,7 kΩ → A0 (PA0). DUT déconnectée.","Ouvrir oscilloscope"),
+            ("tp02_real","TP02 · PROTECTION REQUISE","Recette bidirectionnelle",
+             "Deux voies protégées et vérifiées requises. Deux résistances seules ne suffisent pas.","Ouvrir TP02"),
+        ]
+        for index,(attr,kind,title,description,action) in enumerate(specs):
+            card, body=panel()
+            body.setContentsMargins(10,9,10,9); body.setSpacing(5)
+            body.addWidget(label(kind,"instrumentKind",True))
+            body.addWidget(label(title,"instrumentTitle",True))
+            body.addWidget(label(description,"subtle",True))
+            body.addStretch(1)
+            button=QtWidgets.QPushButton(action)
+            setattr(self,attr,button)
+            body.addWidget(button)
+            grid.addWidget(card,index//3,index%3)
+        card,body=panel()
+        body.setContentsMargins(10,9,10,9); body.setSpacing(5)
+        body.addWidget(label("HORS LIGNE","instrumentKind"))
+        body.addWidget(label("Analyse de captures","instrumentTitle"))
+        body.addWidget(label("Importer un rapport D1 ou une capture logique JSON. Aucun accès au port.","subtle",True))
+        body.addStretch(1)
+        self.real_import=QtWidgets.QPushButton("Analyser capture JSON")
+        self.real_import.clicked.connect(self.do_import_capture)
+        body.addWidget(self.real_import)
+        grid.addWidget(card,1,2)
+        for column in range(3): grid.setColumnStretch(column,1)
+        scroll.setWidget(content)
+        layout.addWidget(scroll,1)
+        layout.addWidget(label("En cas de CAPTURE_FAILED puis BAD_STATE : arrêter l’essai, vérifier le montage hors tension, puis réinitialiser la HIL. L’état SAFE/FAULT interne n’est pas exposé par le firmware 0.22.0.","mode",True))
+        self.real_log=QtWidgets.QPlainTextEdit()
+        self.real_log.setReadOnly(True)
+        self.real_log.document().setMaximumBlockCount(80)
+        self.real_log.setMaximumHeight(62)
+        self.real_log.setPlaceholderText("Journal de session")
+        layout.addWidget(self.real_log)
+
     def add_log(self, msg):
         self.log.appendPlainText(f"[{self.sim.t:7.3f} s] {msg}")
+        if hasattr(self,"real_log"): self.real_log.appendPlainText(msg)
 
     def is_real(self):
         return self.mode.currentIndex()==1
@@ -239,8 +303,9 @@ class LabWindow(QtWidgets.QMainWindow):
         self.button.setChecked(False)
         self.wave.setCurrentText('DC')
         self._updating=False
+        self.pages.setCurrentIndex(int(self.is_real()))
         if self.is_real():
-            self.banner.setText("RÉEL — banc non qualifié • ARM/START et SET généraux interdits ; recette TP02 dédiée uniquement.")
+            self.banner.setText("RÉEL — banc non qualifié • stimulation générale interdite ; recettes locales ou protégées uniquement.")
             self.refresh_ports()
         else:
             self.banner.setText("SIMULATION — DUT de référence modélisée. Aucun signal physique.")
@@ -249,11 +314,12 @@ class LabWindow(QtWidgets.QMainWindow):
     def update_controls(self):
         sim=not self.is_real()
         p=self.sim.profile
-        self.status.setText(self.sim.state.value if sim else "SAFE · verrouillé")
+        self.status.setText(self.sim.state.value if sim else "Non qualifié · verrouillé")
         self.tp_list.setEnabled(sim and self.sim.state not in (State.ARMED,State.RUNNING))
         self.arm.setEnabled(sim and self.sim.state in (State.SAFE,State.CONFIGURED))
         self.start.setEnabled(sim and self.sim.state==State.ARMED)
         self.stop.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
+        for button in (self.arm,self.start,self.stop): button.setVisible(sim)
         self.value.setVisible(p.control!="button"); self.value.setEnabled(sim)
         self.button.setVisible(p.control=="button"); self.button.setEnabled(sim)
         wave=p.id in ("TP06","TP07")
@@ -261,10 +327,12 @@ class LabWindow(QtWidgets.QMainWindow):
             w.setVisible(wave); w.setEnabled(sim)
         self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
         self.verify.setEnabled(sim)
-        self.port_panel.setVisible(not sim)
-        self.connect.setEnabled((not sim) and self.worker is None and self.port.count()>0)
+        available=(not sim) and self.worker is None and bool(self.port.currentData())
+        self.mode.setEnabled(self.worker is None)
+        self.port.setEnabled(self.worker is None)
+        self.connect.setEnabled(available)
         self.refresh.setEnabled(self.worker is None)
-        self.capture_d1.setEnabled((not sim) and self.worker is None and self.port.count()>0)
+        self.capture_d1.setEnabled(available)
         self.capture_buffered.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
         self.pwm_measure.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
         self.analog_measure.setEnabled((not sim) and self.worker is None and bool(self.port.currentData()))
@@ -396,13 +464,34 @@ class LabWindow(QtWidgets.QMainWindow):
         for c in results:
             self.add_log(("OK" if c.ok else "ÉCHEC")+" · "+c.label+" · "+c.detail)
 
+    def port_changed(self, *_):
+        self.real_result.setText("Port sélectionné, identification requise." if self.port.currentData()
+                                 else "Sélectionner le port de la HIL.")
+        self.update_controls()
+
     def refresh_ports(self):
+        if self.worker is not None:
+            return
+        previous=self.port.currentData()
+        self.port.blockSignals(True)
         self.port.clear()
+        self.port.addItem("Sélectionner le port HIL",None)
         try:
-            for device,description in ports(): self.port.addItem(f"{device} — {description}",device)
-            self.real_result.setText(f"{self.port.count()} port(s) détecté(s).")
+            devices=ports()
+            candidates=[]
+            for device,description in devices:
+                self.port.addItem(f"{device} — {description}",device)
+                if "stlink" in (description or "").lower().replace("-","").replace(" ",""):
+                    candidates.append(device)
+            selected=previous if previous and self.port.findData(previous)>0 else (
+                candidates[0] if len(candidates)==1 and previous is None else None)
+            self.port.setCurrentIndex(max(0,self.port.findData(selected)))
+            self.real_result.setText(f"{len(devices)} port(s) détecté(s). " +
+                ("Identifier la HIL avant les essais." if selected else "Sélectionner explicitement la HIL."))
         except Exception as exc:
             self.real_result.setText(f"Erreur port : {exc}")
+        finally:
+            self.port.blockSignals(False)
         self.update_controls()
 
     def open_d1_monitor(self):

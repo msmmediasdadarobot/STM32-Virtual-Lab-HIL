@@ -19,7 +19,7 @@ def wait(app,w):
     assert w.worker is None
 
 def test_graph_and_exports(app,monkeypatch,tmp_path):
-    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL"),("other","DUT")])
+    monkeypatch.setattr(m,"ports",lambda:[("mock","STM32 STLink"),("other","DUT")])
     def fake(port,**kw):
         assert port=="mock" and kw["isolated"] is True
         t=[i*1000 for i in range(COUNT)]
@@ -52,7 +52,7 @@ def test_graph_and_exports(app,monkeypatch,tmp_path):
     w.close()
 
 def test_cancel_and_error(app,monkeypatch):
-    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL")])
+    monkeypatch.setattr(m,"ports",lambda:[("mock","STM32 STLink")])
     def pending(port,**kw):
         while not kw["cancelled"](): QtCore.QThread.msleep(5)
         raise CaptureCancelled()
@@ -66,7 +66,7 @@ def test_cancel_and_error(app,monkeypatch):
     w.close()
 
 def test_main_mode_guard(app,monkeypatch,tmp_path):
-    monkeypatch.setattr("stm32_hil.ui.ports",lambda:[("mock","HIL")])
+    monkeypatch.setattr("stm32_hil.ui.ports",lambda:[("mock","STM32 STLink")])
     w=LabWindow(tmp_path/"test.sqlite3")
     assert not w.capture_buffered.isEnabled()
     w.mode.setCurrentIndex(1)

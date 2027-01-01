@@ -10,7 +10,7 @@ from stm32_hil.ui import LabWindow
 def app():return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
 def test_analog_gui(app,monkeypatch,tmp_path):
-    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL"),("dut","DUT")])
+    monkeypatch.setattr(m,"ports",lambda:[("mock","STM32 STLink"),("dut","DUT")])
     t=[i*1000 for i in range(COUNT)]
     a=[1024 if i//50%2==0 else 3072 for i in range(COUNT)]
     r=dict(time_us=t,adc_raw=a,requested=COUNT,completed=COUNT,summary=summarize(t,a),stop_ack=True,error=None,verdict="PASS")
@@ -37,7 +37,7 @@ def test_analog_gui(app,monkeypatch,tmp_path):
     w.close()
 
 def test_mode_guard(app,monkeypatch,tmp_path):
-    monkeypatch.setattr("stm32_hil.ui.ports",lambda:[("mock","HIL")])
+    monkeypatch.setattr("stm32_hil.ui.ports",lambda:[("mock","STM32 STLink")])
     w=LabWindow(tmp_path/"db.sqlite3")
     assert not w.analog_measure.isEnabled()
     w.mode.setCurrentIndex(1);assert w.analog_measure.isEnabled() and not w.arm.isEnabled()

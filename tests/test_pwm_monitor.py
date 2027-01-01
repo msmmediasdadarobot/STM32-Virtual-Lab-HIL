@@ -21,7 +21,7 @@ def wait(app,w):
     assert w.worker is None
 
 def test_measure_and_export(app,monkeypatch,tmp_path):
-    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL"),("other","DUT")])
+    monkeypatch.setattr(m,"ports",lambda:[("mock","STM32 STLink"),("other","DUT")])
     def fake(port,**kw):
         assert port=="mock" and kw["isolated"] is True
         return result()
@@ -41,7 +41,7 @@ def test_measure_and_export(app,monkeypatch,tmp_path):
     w.json.click();assert json.loads(p.read_text())==result();w.close()
 
 def test_inconclusive_preserved(app,monkeypatch):
-    monkeypatch.setattr(m,"ports",lambda:[("mock","HIL")])
+    monkeypatch.setattr(m,"ports",lambda:[("mock","STM32 STLink")])
     r=dict(result(),completed=1,measurements=result()["measurements"][:1],verdict="INCONCLUSIF",stop_ack=False,error="STOP non confirmé")
     monkeypatch.setattr(m,"measure",lambda *a,**k:r)
     w=m.PWMMonitor("mock");w.confirm.setChecked(True);w.start.click();wait(app,w)
@@ -50,7 +50,7 @@ def test_inconclusive_preserved(app,monkeypatch):
     w.close()
 
 def test_mode_guard(app,monkeypatch,tmp_path):
-    monkeypatch.setattr("stm32_hil.ui.ports",lambda:[("mock","HIL")])
+    monkeypatch.setattr("stm32_hil.ui.ports",lambda:[("mock","STM32 STLink")])
     w=LabWindow(tmp_path/"db.sqlite3")
     assert not w.pwm_measure.isEnabled()
     w.mode.setCurrentIndex(1);assert w.pwm_measure.isEnabled() and not w.arm.isEnabled()
