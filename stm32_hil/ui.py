@@ -14,10 +14,12 @@ from .validation import verify_reference
 from .blackbox import load_capture, evaluate
 from .sampled_validation import read_report
 from .serial_link import ports, probe
+from .virtual_components import OutputComponent, reading_for
 
 STYLE = """
 QWidget {background:#101820; color:#e5edf5; font-size:13px}
 QMainWindow {background:#101820}
+QLabel {background:transparent}
 QFrame#panel {background:#192733;border:1px solid #344655;border-radius:8px}
 QLabel#brand {font-size:22px;font-weight:700;color:#f4f7fa}
 QLabel#heading {font-size:15px;font-weight:700;color:#d1e6f7}
@@ -112,9 +114,12 @@ class LabWindow(QtWidgets.QMainWindow):
         left,lv=panel()
         lv.addWidget(label("Travaux pratiques","heading"))
         self.tp_list=QtWidgets.QListWidget()
+        self.tp_list.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tp_list.setTextElideMode(QtCore.Qt.TextElideMode.ElideRight)
         for pro in self.catalog.values():
             item=QtWidgets.QListWidgetItem(pro.id+"  "+pro.title)
             item.setData(QtCore.Qt.ItemDataRole.UserRole,pro.id)
+            item.setToolTip(pro.id+" — "+pro.title)
             self.tp_list.addItem(item)
         lv.addWidget(self.tp_list,1)
         self.objective=label("",wrap=True); lv.addWidget(self.objective)
@@ -143,9 +148,9 @@ class LabWindow(QtWidgets.QMainWindow):
         for name,val in [("Auto",0.0),("20 ms",.02),("100 ms",.1),("1 s",1.),("3 s",3.)]:
             self.window.addItem(name,val)
         controls.addWidget(self.window)
-        self.export=QtWidgets.QPushButton("Exporter CSV")
+        self.export=QtWidgets.QPushButton("CSV"); self.export.setToolTip("Exporter la capture simulée CSV")
         self.verify=QtWidgets.QPushButton("Tester modèle")
-        self.import_capture=QtWidgets.QPushButton("Analyser capture JSON")
+        self.import_capture=QtWidgets.QPushButton("Importer JSON"); self.import_capture.setToolTip("Analyser une capture logique JSON")
         controls.addStretch()
         controls.addWidget(self.export); controls.addWidget(self.verify); controls.addWidget(self.import_capture)
         cv.addLayout(controls)
@@ -159,14 +164,23 @@ class LabWindow(QtWidgets.QMainWindow):
         self.control_title=label("",wrap=True); rv.addWidget(self.control_title)
         self.value=QtWidgets.QDoubleSpinBox(); self.value.setDecimals(2); self.value.setKeyboardTracking(False)
         rv.addWidget(self.value)
+        self.pot_label=label("Potentiomètre virtuel","subtle")
+        self.pot=QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self.pot.setRange(0,1000)
+        self.pot.setAccessibleName("Potentiomètre virtuel")
+        rv.addWidget(self.pot_label); rv.addWidget(self.pot)
         self.button=QtWidgets.QPushButton("Bouton virtuel : OFF")
         self.button.setCheckable(True)
         rv.addWidget(self.button)
+        self.momentary=QtWidgets.QPushButton("Appuyer et maintenir")
+        self.momentary.setAccessibleName("Bouton poussoir virtuel momentané")
+        rv.addWidget(self.momentary)
         self.wave=QtWidgets.QComboBox(); self.wave.addItems(["DC","Sinus","Triangle","Carré"])
         self.wavehz=QtWidgets.QDoubleSpinBox(); self.wavehz.setRange(.1,20); self.wavehz.setValue(1); self.wavehz.setSuffix(" Hz")
         rv.addWidget(self.wave); rv.addWidget(self.wavehz)
         rv.addWidget(label("Sorties observées / modèle","heading"))
-        self.visual=label("—","readout"); rv.addWidget(self.visual)
+        self.component_title=label("Composant virtuel","heading",True); rv.addWidget(self.component_title)
+        self.component=OutputComponent(); rv.addWidget(self.component)
         self.readouts=label("—",wrap=True); rv.addWidget(self.readouts)
         rv.addStretch(1)
         self.build_real_workspace()
@@ -179,6 +193,9 @@ class LabWindow(QtWidgets.QMainWindow):
         self.start.clicked.connect(self.start_session)
         self.stop.clicked.connect(self.stop_session)
         self.value.valueChanged.connect(self.change_value)
+        self.pot.valueChanged.connect(self.change_pot)
+        self.momentary.pressed.connect(lambda:self.set_momentary(True))
+        self.momentary.released.connect(lambda:self.set_momentary(False))
         self.button.toggled.connect(self.toggle_button)
         self.wave.currentTextChanged.connect(self.change_generator)
         self.wavehz.valueChanged.connect(self.change_generator)
@@ -224,6 +241,7 @@ class LabWindow(QtWidgets.QMainWindow):
         grid=QtWidgets.QGridLayout(content)
         grid.setContentsMargins(0,0,0,0)
         grid.setSpacing(10)
+        grid.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
         specs=[
             ("capture_d1","NUMÉRIQUE · LECTURE SEULE","Analyseur logique D1",
              "PC7 · observation lente. DUT uniquement avec voie protégée vérifiée.","Ouvrir D1"),
@@ -242,7 +260,6 @@ class LabWindow(QtWidgets.QMainWindow):
             body.addWidget(label(kind,"instrumentKind",True))
             body.addWidget(label(title,"instrumentTitle",True))
             body.addWidget(label(description,"subtle",True))
-            body.addStretch(1)
             button=QtWidgets.QPushButton(action)
             setattr(self,attr,button)
             body.addWidget(button)
@@ -252,7 +269,6 @@ class LabWindow(QtWidgets.QMainWindow):
         body.addWidget(label("HORS LIGNE","instrumentKind"))
         body.addWidget(label("Analyse de captures","instrumentTitle"))
         body.addWidget(label("Importer un rapport D1 ou une capture logique JSON. Aucun accès au port.","subtle",True))
-        body.addStretch(1)
         self.real_import=QtWidgets.QPushButton("Analyser capture JSON")
         self.real_import.clicked.connect(self.do_import_capture)
         body.addWidget(self.real_import)
@@ -289,6 +305,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.value.setRange(*p.limits); self.value.setValue(p.default); self.value.setSuffix(" "+p.unit)
         self.value.setSingleStep(.1 if p.unit=="V" else (100 if p.limits[1]>=100 else .5))
         self.button.setChecked(False)
+        self.sync_pot()
         self.button.setText("Bouton virtuel : OFF")
         self.wave.setCurrentText("DC")
         self._updating=False
@@ -300,6 +317,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.sim.configure(self.sim.profile)
         self._updating=True
         self.value.setValue(self.sim.value)
+        self.sync_pot()
         self.button.setChecked(False)
         self.wave.setCurrentText('DC')
         self._updating=False
@@ -322,6 +340,11 @@ class LabWindow(QtWidgets.QMainWindow):
         for button in (self.arm,self.start,self.stop): button.setVisible(sim)
         self.value.setVisible(p.control!="button"); self.value.setEnabled(sim)
         self.button.setVisible(p.control=="button"); self.button.setEnabled(sim)
+        self.momentary.setVisible(p.control=="button"); self.momentary.setEnabled(sim)
+        for widget in (self.pot_label,self.pot):
+            widget.setVisible(p.control in ("voltage","dac_op")); widget.setEnabled(sim)
+        self.pot_label.setText("Potentiomètre virtuel" if p.control=="voltage" else "Consigne DAC virtuelle")
+
         wave=p.id in ("TP06","TP07")
         for w in [self.wave,self.wavehz]:
             w.setVisible(wave); w.setEnabled(sim)
@@ -373,7 +396,23 @@ class LabWindow(QtWidgets.QMainWindow):
 
     def change_value(self,v):
         if self._updating or self.is_real(): return
-        self.sim.set_value(v); self.redraw()
+        self.sim.set_value(v); self.sync_pot(); self.redraw()
+
+    def sync_pot(self):
+        lo,hi=self.sim.profile.limits
+        self.pot.blockSignals(True)
+        self.pot.setValue(round(1000*(self.value.value()-lo)/(hi-lo)))
+        self.pot.blockSignals(False)
+
+    def change_pot(self,position):
+        if self._updating or self.is_real() or self.sim.profile.control not in ("voltage","dac_op"): return
+        lo,hi=self.sim.profile.limits
+        self.value.setValue(lo+(hi-lo)*position/1000)
+        self.sync_pot()
+
+    def set_momentary(self,pressed):
+        if self._updating or self.is_real() or self.sim.profile.control!="button": return
+        self.button.setChecked(pressed)
 
     def toggle_button(self,checked):
         self.button.setText("Bouton virtuel : ON" if checked else "Bouton virtuel : OFF")
@@ -392,12 +431,16 @@ class LabWindow(QtWidgets.QMainWindow):
     def redraw(self,*args):
         if self.is_real():
             self.scope.clear(); self.logic.clear(); self.metrics.setText("Mesures physiques indisponibles")
-            self.visual.setText("—"); self.readouts.setText("Mode réel verrouillé")
+            self.readouts.setText("Mode réel verrouillé")
             self.last_snapshot=None
+            self.component.set_reading(reading_for(self.sim.profile.id,None))
             return
         window=self.window.currentData() if hasattr(self,"window") else 0
-        shot=self.sim.snapshot(window_s=window or None)
+        shot=self.sim.snapshot(window_s=window or None,rate_hz=100000 if self.sim.profile.id in ("TP04","TP05","TP06") else 20000)
         self.last_snapshot=shot
+        component=reading_for(self.sim.profile.id,shot)
+        self.component_title.setText(component.title)
+        self.component.set_reading(component)
         self.scope.clear(); self.logic.clear()
         metric_lines=[]
         plot_idx=0
@@ -415,18 +458,8 @@ class LabWindow(QtWidgets.QMainWindow):
                 if m.frequency_hz is not None: desc+=f" · {m.frequency_hz:.1f} Hz"
                 if m.duty_pct is not None: desc+=f" · {m.duty_pct:.1f} %"
                 metric_lines.append(desc)
-        self.metrics.setText("\n".join(metric_lines) if metric_lines else "Mesures sur échantillons : —")
+        self.metrics.setText("Échantillons simulés :\n"+"\n".join(metric_lines) if metric_lines else "Mesures sur échantillons : —")
         self.readouts.setText("\n".join(f"{k}: {v:.2f} {u}" for k,(v,u) in shot.measurements.items()) or "—")
-        if shot.measurements:
-            v,u=next(iter(shot.measurements.values()))
-            self.visual.setText(f"{v:.2f} {u}")
-        else:
-            self.visual.setText("—")
-        if self.sim.profile.id=="TP02" and shot.measurements:
-            self.visual.setText("● LED ON" if self.sim.value else "○ LED OFF")
-        elif self.sim.profile.id=="TP06" and "Commande moteur" in shot.measurements:
-            self.visual.setText(f"{shot.measurements['Commande moteur'][0]:.1f} %")
-
     def do_export(self):
         if self.is_real() or not self.last_snapshot: return
         path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",f"{self.sim.profile.id}_simulation.csv","CSV (*.csv)")
