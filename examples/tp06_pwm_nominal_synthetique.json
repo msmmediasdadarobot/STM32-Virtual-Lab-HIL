@@ -1,0 +1,407 @@
+{
+  "format": "stm32-hil-pwm-assessment-v1",
+  "profile": "TP06",
+  "source": "SYNTHETIC",
+  "edge_uncertainty_us": 1,
+  "scenarios": [
+    {
+      "reference": 0.5,
+      "start_us": 0,
+      "end_us": 12000,
+      "lost_events": 0,
+      "events": [
+        {
+          "time_us": 0,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 1000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 1152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 2000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 2152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 3000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 3152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 4000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 4152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 5000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 5152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 6000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 6152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 7000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 7152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 8000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 8152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 9000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 9152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 10000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 10152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 11000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 11152,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 12000,
+          "channel": "P1",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "reference": 1.5,
+      "start_us": 0,
+      "end_us": 12000,
+      "lost_events": 0,
+      "events": [
+        {
+          "time_us": 0,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 1000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 1455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 2000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 2455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 3000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 3455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 4000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 4455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 5000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 5455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 6000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 6455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 7000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 7455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 8000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 8455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 9000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 9455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 10000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 10455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 11000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 11455,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 12000,
+          "channel": "P1",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "reference": 2.5,
+      "start_us": 0,
+      "end_us": 12000,
+      "lost_events": 0,
+      "events": [
+        {
+          "time_us": 0,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 1000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 1758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 2000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 2758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 3000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 3758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 4000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 4758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 5000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 5758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 6000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 6758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 7000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 7758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 8000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 8758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 9000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 9758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 10000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 10758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 11000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 11758,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 12000,
+          "channel": "P1",
+          "level": 1
+        }
+      ]
+    }
+  ]
+}

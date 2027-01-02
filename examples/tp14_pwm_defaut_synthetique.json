@@ -1,0 +1,407 @@
+{
+  "format": "stm32-hil-pwm-assessment-v1",
+  "profile": "TP14",
+  "source": "SYNTHETIC",
+  "edge_uncertainty_us": 1,
+  "scenarios": [
+    {
+      "reference": 0,
+      "start_us": 0,
+      "end_us": 240000,
+      "lost_events": 0,
+      "events": [
+        {
+          "time_us": 0,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 1000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 20000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 21000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 40000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 41000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 60000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 61000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 80000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 81000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 100000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 101000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 120000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 121000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 140000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 141000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 160000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 161000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 180000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 181000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 200000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 201000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 220000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 221000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 240000,
+          "channel": "P1",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "reference": 90,
+      "start_us": 0,
+      "end_us": 240000,
+      "lost_events": 0,
+      "events": [
+        {
+          "time_us": 0,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 2500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 20000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 21500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 40000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 41500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 60000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 61500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 80000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 81500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 100000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 101500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 120000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 121500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 140000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 141500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 160000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 161500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 180000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 181500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 200000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 201500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 220000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 221500,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 240000,
+          "channel": "P1",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "reference": 180,
+      "start_us": 0,
+      "end_us": 240000,
+      "lost_events": 0,
+      "events": [
+        {
+          "time_us": 0,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 2000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 20000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 22000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 40000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 42000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 60000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 62000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 80000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 82000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 100000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 102000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 120000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 122000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 140000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 142000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 160000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 162000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 180000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 182000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 200000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 202000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 220000,
+          "channel": "P1",
+          "level": 1
+        },
+        {
+          "time_us": 222000,
+          "channel": "P1",
+          "level": 0
+        },
+        {
+          "time_us": 240000,
+          "channel": "P1",
+          "level": 1
+        }
+      ]
+    }
+  ]
+}

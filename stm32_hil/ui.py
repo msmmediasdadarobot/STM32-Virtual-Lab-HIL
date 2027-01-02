@@ -1,5 +1,6 @@
 """Native desktop workbench. Real-mode diagnostics do not drive hardware."""
 import sys
+import json
 from pathlib import Path
 import math
 import traceback
@@ -12,8 +13,8 @@ from .advanced import SCENARIO_IDS, ADVANCED_IDS
 from .measurement import measure
 from .storage import export_csv, export_motor_csv, export_servo_csv, export_thermal_csv, export_bus_csv, record_session
 from .validation import verify_reference
-from .blackbox import load_capture, evaluate
-from .sampled_validation import read_report
+from .blackbox import parse_capture, evaluate, MAX_BYTES
+from .pwm_assessment import FORMAT as PWM_FORMAT, assess_bytes
 from .serial_link import ports, probe
 from .safety import classify
 from .virtual_components import OutputComponent, reading_for, motor_reading
@@ -355,7 +356,7 @@ class LabWindow(QtWidgets.QMainWindow):
         body.setContentsMargins(10,9,10,9); body.setSpacing(5)
         body.addWidget(label("HORS LIGNE","instrumentKind"))
         body.addWidget(label("Analyse de captures","instrumentTitle"))
-        body.addWidget(label("Importer un rapport D1 ou une capture logique JSON. Aucun accès au port.","subtle",True))
+        body.addWidget(label("Importer une capture D1, une trace logique ou une campagne PWM TP06/TP14. Aucun accès au port.","subtle",True))
         self.real_import=QtWidgets.QPushButton("Analyser capture JSON")
         self.real_import.clicked.connect(self.do_import_capture)
         body.addWidget(self.real_import)
@@ -736,19 +737,28 @@ class LabWindow(QtWidgets.QMainWindow):
         path,_=QtWidgets.QFileDialog.getOpenFileName(self,"Analyser une capture logique externe","","JSON (*.json)")
         if path:
             try:
-                # Inspect small D1 JSON reports first, preserve the existing edge schema.
-                if Path(path).stat().st_size<=1_000_000:
-                    obj=read_report(path)
-                    if isinstance(obj,dict) and "d1" in obj:
-                        from .sampled_review import SampledReview
-                        dialog=SampledReview(obj,self)
-                        dialog.exec()
-                        if dialog.result:
-                            r=dialog.result
-                            self.add_log(f"D1 IMPORTÉ · {r['reference']} · {r['status']} · {r['detail']} (conditionnel)")
-                        dialog.deleteLater()
-                        return
-                capture=load_capture(path); result=evaluate(capture)
+                with Path(path).open("rb") as stream:
+                    raw=stream.read(MAX_BYTES+1)
+                if len(raw)>MAX_BYTES:raise ValueError("Fichier trop volumineux")
+                obj=json.loads(raw)
+                if isinstance(obj,dict) and obj.get("format")==PWM_FORMAT:
+                    from .pwm_review import PWMReview
+                    r=assess_bytes(raw)
+                    dialog=PWMReview(r,self,source_path=path)
+                    dialog.exec();dialog.deleteLater()
+                    self.add_log(f"PWM IMPORTÉ · {r['profile']} · {r['source']} · {r['status']} (hors ligne)")
+                    return
+                if isinstance(obj,dict) and "d1" in obj:
+                    if len(raw)>1_000_000:raise ValueError("Rapport D1 trop volumineux")
+                    from .sampled_review import SampledReview
+                    dialog=SampledReview(obj,self)
+                    dialog.exec()
+                    if dialog.result:
+                        r=dialog.result
+                        self.add_log(f"D1 IMPORTÉ · {r['reference']} · {r['status']} · {r['detail']} (conditionnel)")
+                    dialog.deleteLater()
+                    return
+                capture=parse_capture(obj); result=evaluate(capture)
                 self.add_log(f"CAPTURE IMPORTÉE (origine non authentifiée) · {capture.profile} · {result.status} · {result.detail}")
             except (OSError,ValueError,TypeError) as exc:
                 self.add_log(f"Capture refusée : {exc}")
