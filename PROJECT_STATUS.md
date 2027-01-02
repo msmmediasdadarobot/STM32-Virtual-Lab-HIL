@@ -1,4 +1,4 @@
-# État de développement — application PC 0.33.0
+# État de développement — application PC 0.34.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -43,7 +43,8 @@
 | L2 — TP13–TP16 | v0.30.0 : ultrason, décodage servo, PID thermique, ordonnanceur pédagogique ; 16 TP principaux et 3 ateliers en simulation. TP15 nominal et chauffage désactivé confirmés visuellement sur macOS ; TP13/14/16 à confirmer. |
 | L1 — état interne du diagnostic universel | v0.31.0 : SAFE/FAULT et occupation exposés, contrôle PC avant recettes, essais logiciels et compilation ARM réalisés ; HELLO et SAFE_IDLE confirmés sur carte macOS par l’opérateur ; non-régression locale B1/PWM/analogique confirmée par l’opérateur. |
 | L1 — consolidation des rapports de non-régression | v0.32.0 PC : vérification hors ligne de six rapports locaux 0.31.0, mesures recalculées ; campagne physique locale 6/6 PASS, verdict PASS_LOCAL_REPORTS communiqué. |
-| L2 — évaluation PWM hors ligne TP06/TP14 | v0.33.0 PC : campagnes de fronts importées, tolérances et incertitude, verdicts par cycle et consigne, export JSON ; tests unitaires et exemples synthétiques. Interface macOS à vérifier. |
+| L2 — évaluation PWM hors ligne TP06/TP14 | v0.33.0 PC : campagnes de fronts importées, tolérances et incertitude, verdicts par cycle et consigne, export JSON ; tests unitaires et exemples synthétiques. Quatre scénarios synthétiques confirmés visuellement sur macOS par l’opérateur ; colonnes tronquées constatées. |
+| L2 — évaluation analogique hors ligne et démonstrations | v0.34.0 PC : TP07/TP08, 8 campagnes intégrées TP06/07/08/14, tableaux de détail et courbes ; recette graphique à réaliser. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

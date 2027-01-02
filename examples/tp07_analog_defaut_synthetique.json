@@ -1,0 +1,62 @@
+{
+  "format": "stm32-hil-analog-assessment-v1",
+  "profile": "TP07",
+  "source": "SYNTHETIC",
+  "error_uncertainty_v": 0.002,
+  "scenarios": [
+    {
+      "reference_v": 0.3,
+      "lost_samples": 0,
+      "samples": [
+        371,
+        372,
+        374,
+        371,
+        372,
+        374,
+        371,
+        372,
+        374,
+        371,
+        372,
+        374
+      ]
+    },
+    {
+      "reference_v": 1.5,
+      "lost_samples": 0,
+      "samples": [
+        1860,
+        1861,
+        1863,
+        1860,
+        2110,
+        1863,
+        1860,
+        1861,
+        1863,
+        1860,
+        1861,
+        1863
+      ]
+    },
+    {
+      "reference_v": 2.8,
+      "lost_samples": 0,
+      "samples": [
+        3473,
+        3475,
+        3476,
+        3473,
+        3475,
+        3476,
+        3473,
+        3475,
+        3476,
+        3473,
+        3475,
+        3476
+      ]
+    }
+  ]
+}

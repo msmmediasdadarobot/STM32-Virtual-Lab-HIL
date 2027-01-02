@@ -15,6 +15,7 @@ from .storage import export_csv, export_motor_csv, export_servo_csv, export_ther
 from .validation import verify_reference
 from .blackbox import parse_capture, evaluate, MAX_BYTES
 from .pwm_assessment import FORMAT as PWM_FORMAT, assess_bytes
+from .analog_assessment import FORMAT as ANALOG_FORMAT, assess_bytes as assess_analog_bytes
 from .serial_link import ports, probe
 from .safety import classify
 from .virtual_components import OutputComponent, reading_for, motor_reading
@@ -198,9 +199,12 @@ class LabWindow(QtWidgets.QMainWindow):
         controls.addWidget(self.window)
         self.export=QtWidgets.QPushButton("CSV"); self.export.setToolTip("Exporter la capture simulée CSV")
         self.verify=QtWidgets.QPushButton("Tester modèle")
-        self.import_capture=QtWidgets.QPushButton("Importer JSON"); self.import_capture.setToolTip("Analyser une capture logique JSON")
+        self.import_capture=QtWidgets.QPushButton("Importer JSON"); self.import_capture.setToolTip("Analyser une capture logique, PWM ou analogique JSON")
+        self.demo_assessment=QtWidgets.QPushButton("Démo évaluation")
+        self.demo_assessment.setToolTip("Campagnes synthétiques sans carte ni import manuel")
         controls.addStretch()
         controls.addWidget(self.export); controls.addWidget(self.verify); controls.addWidget(self.import_capture)
+        controls.addWidget(self.demo_assessment)
         cv.addLayout(controls)
         self.metrics=label("Mesures sur échantillons : —","subtle",True); cv.addWidget(self.metrics)
         self.log=QtWidgets.QPlainTextEdit(); self.log.setReadOnly(True); self.log.document().setMaximumBlockCount(80)
@@ -291,6 +295,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.export.clicked.connect(self.do_export)
         self.verify.clicked.connect(self.do_verify)
         self.import_capture.clicked.connect(self.do_import_capture)
+        self.demo_assessment.clicked.connect(self.do_demo_assessment)
         self.port.currentIndexChanged.connect(self.port_changed)
         self.refresh.clicked.connect(self.refresh_ports)
         self.connect.clicked.connect(self.do_probe)
@@ -356,7 +361,7 @@ class LabWindow(QtWidgets.QMainWindow):
         body.setContentsMargins(10,9,10,9); body.setSpacing(5)
         body.addWidget(label("HORS LIGNE","instrumentKind"))
         body.addWidget(label("Analyse de captures","instrumentTitle"))
-        body.addWidget(label("Importer une capture D1, une trace logique ou une campagne PWM TP06/TP14. Aucun accès au port.","subtle",True))
+        body.addWidget(label("Importer une capture D1, logique, PWM ou ADC/DAC. Aucun accès au port.","subtle",True))
         self.real_import=QtWidgets.QPushButton("Analyser capture JSON")
         self.real_import.clicked.connect(self.do_import_capture)
         body.addWidget(self.real_import)
@@ -741,12 +746,11 @@ class LabWindow(QtWidgets.QMainWindow):
                     raw=stream.read(MAX_BYTES+1)
                 if len(raw)>MAX_BYTES:raise ValueError("Fichier trop volumineux")
                 obj=json.loads(raw)
+                if isinstance(obj,dict) and obj.get("format")==ANALOG_FORMAT:
+                    self.open_assessment_review(assess_analog_bytes(raw), path)
+                    return
                 if isinstance(obj,dict) and obj.get("format")==PWM_FORMAT:
-                    from .pwm_review import PWMReview
-                    r=assess_bytes(raw)
-                    dialog=PWMReview(r,self,source_path=path)
-                    dialog.exec();dialog.deleteLater()
-                    self.add_log(f"PWM IMPORTÉ · {r['profile']} · {r['source']} · {r['status']} (hors ligne)")
+                    self.open_assessment_review(assess_bytes(raw), path)
                     return
                 if isinstance(obj,dict) and "d1" in obj:
                     if len(raw)>1_000_000:raise ValueError("Rapport D1 trop volumineux")
@@ -762,6 +766,25 @@ class LabWindow(QtWidgets.QMainWindow):
                 self.add_log(f"CAPTURE IMPORTÉE (origine non authentifiée) · {capture.profile} · {result.status} · {result.detail}")
             except (OSError,ValueError,TypeError) as exc:
                 self.add_log(f"Capture refusée : {exc}")
+
+    def open_assessment_review(self, result, path=None):
+        if result["profile"] in ("TP06","TP14"):
+            from .pwm_review import PWMReview
+            review=PWMReview(result,self,source_path=path)
+        else:
+            from .analog_review import AnalogReview
+            review=AnalogReview(result,self,source_path=path)
+        review.exec();review.deleteLater()
+        self.add_log(f"ÉVALUATION HORS LIGNE · {result['profile']} · {result['source']} · {result['status']}")
+
+    def do_demo_assessment(self):
+        if self.is_real():return
+        from .assessment_demo import PROFILES,evaluate_demo
+        options=[f"{p} — {label}" for p in PROFILES for label in ("nominal","défaut")]
+        selected,ok=QtWidgets.QInputDialog.getItem(self,"Démonstration synthétique","Campagne (aucune carte)",options,0,False)
+        if ok:
+            index=options.index(selected)
+            self.open_assessment_review(evaluate_demo(PROFILES[index//2],bool(index%2)))
 
     def do_verify(self):
         if self.is_real(): return

@@ -1,0 +1,29 @@
+"""Shared display helpers for offline assessment dialogs."""
+from PySide6 import QtGui, QtWidgets
+
+COLORS = {"PASS": "#5ee6af", "FAIL": "#ff8585", "INCONCLUSIF": "#f9ca74"}
+
+def table(headers, rows):
+    widget = QtWidgets.QTableWidget(len(rows), len(headers))
+    widget.setHorizontalHeaderLabels(headers)
+    widget.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+    widget.horizontalHeader().setStretchLastSection(True)
+    widget.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+    widget.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+    widget.verticalHeader().hide()
+    for i, row in enumerate(rows):
+        for j, value in enumerate(row):
+            text = str(value)
+            item = QtWidgets.QTableWidgetItem(text)
+            item.setToolTip(text)
+            if text in COLORS:
+                item.setForeground(QtGui.QBrush(QtGui.QColor(COLORS[text])))
+            widget.setItem(i, j, item)
+    return widget
+
+def title_label(result):
+    source = "SYNTHÉTIQUE — démonstration" if result["source"] == "SYNTHETIC" else "EXTERNE — origine non authentifiée"
+    title = QtWidgets.QLabel(f"{result['profile']} · {source} · {result['status']}")
+    title.setWordWrap(True)
+    title.setStyleSheet(f"font-size:17px;font-weight:bold;color:{COLORS[result['status']]}")
+    return title

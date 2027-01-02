@@ -1,6 +1,8 @@
 """Read-only GUI for an already evaluated PWM campaign."""
 from pathlib import Path
 from PySide6 import QtWidgets
+import pyqtgraph as pg
+from .assessment_widgets import table, title_label
 from .pwm_assessment import save
 
 class PWMReview(QtWidgets.QDialog):
@@ -9,29 +11,40 @@ class PWMReview(QtWidgets.QDialog):
         self.result=result
         self.source_path=Path(source_path).resolve() if source_path else None
         self.setWindowTitle("Évaluation PWM — campagne importée")
-        self.resize(800,520)
+        self.resize(1000,680)
         layout=QtWidgets.QVBoxLayout(self)
-        source="SYNTHÉTIQUE — démonstration" if result["source"]=="SYNTHETIC" else "EXTERNE — origine non authentifiée"
-        title=QtWidgets.QLabel(f"{result['profile']} · {source} · {result['status']}")
-        title.setWordWrap(True);title.setStyleSheet("font-size:17px;font-weight:bold")
-        layout.addWidget(title)
+        layout.addWidget(title_label(result))
         info=QtWidgets.QLabel(f"Incertitude déclarée ±{result['edge_uncertainty_us']:g} µs par front · "
                               f"minimum {result['criteria']['min_complete_cycles']} cycles complets par consigne")
         info.setWordWrap(True);layout.addWidget(info)
-        self.table=QtWidgets.QTableWidget(len(result["scenarios"]),6)
-        self.table.setHorizontalHeaderLabels(["Consigne","Cycles","Fréq. min–max (Hz)","Cible","Mesure min–max","Verdict"])
-        self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
-        self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
-        for i,s in enumerate(result["scenarios"]):
+        tabs=QtWidgets.QTabWidget();layout.addWidget(tabs,1)
+        rows=[]; cycle_rows=[]
+        graph=pg.PlotWidget(background="#101820")
+        graph.setLabel("bottom","Consigne",units=result["criteria"]["reference_unit"])
+        unit="%" if result["profile"]=="TP06" else "µs"
+        graph.setLabel("left","Rapport cyclique" if unit=="%" else "Durée haute",units=unit)
+        graph.showGrid(x=True,y=True,alpha=.2);graph.addLegend()
+        refs=[];targets=[];xs=[];ys=[]
+        for s in sorted(result["scenarios"],key=lambda s:s["reference"]):
             cycles=[c for c in s["cycles"] if "frequency_hz_nominal" in c]
             freq=[c["frequency_hz_nominal"] for c in cycles]
             vals=[c[s["quantity"]] for c in cycles]
-            span=lambda v: f"{min(v):.3f} – {max(v):.3f}" if v else "—"
-            unit="%" if s["quantity"]=="duty_pct" else "µs"
-            cells=[f"{s['reference']:g} {result['criteria']['reference_unit']}",str(s["complete_cycles"]),
-                   span(freq),f"{s['target']:.3f} {unit}",span(vals)+" "+unit,s["status"]]
-            for j,v in enumerate(cells):self.table.setItem(i,j,QtWidgets.QTableWidgetItem(v))
-        layout.addWidget(self.table)
+            def span(v):
+                if not v:return "—"
+                return f"{min(v):.3f}" if min(v)==max(v) else f"{min(v):.3f} – {max(v):.3f}"
+            rows.append([f"{s['reference']:g}",s["complete_cycles"],span(freq),
+                         f"{s['target']:.3f}",span(vals),s["status"]])
+            refs.append(s["reference"]);targets.append(s["target"])
+            xs.extend([s["reference"]]*len(vals));ys.extend(vals)
+            for c in s["cycles"]:
+                fmt=lambda k: f"{c[k]:.3f}" if k in c else "—"
+                cycle_rows.append([s["reference"],c["index"],fmt("frequency_hz_nominal"),fmt("high_us"),fmt("duty_pct"),c["status"]])
+        self.table=table(["Consigne","Cycles","Fréq. min–max (Hz)",f"Cible ({unit})",f"Mesure min–max ({unit})","Verdict"],rows)
+        tabs.addTab(self.table,"Synthèse")
+        graph.plot(refs,targets,pen=pg.mkPen("#e9bc63",width=2),symbol="o",name="Cible")
+        if xs:graph.plot(xs,ys,pen=None,symbol="o",symbolBrush="#20c9b7",name="Cycles fournis")
+        tabs.addTab(graph,"Comparaison")
+        tabs.addTab(table(["Consigne","Cycle","Fréq. (Hz)","Durée haute (µs)","Duty (%)","Verdict"],cycle_rows),"Cycles")
         detail=QtWidgets.QLabel("Consignes manquantes : "+(", ".join(map(str,result["missing_references"])) or "aucune"))
         detail.setWordWrap(True);layout.addWidget(detail)
         note=QtWidgets.QLabel(result["limitation"])
