@@ -1,4 +1,4 @@
-# État de développement — application PC 0.36.0
+# État de développement — application PC 0.37.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -46,7 +46,8 @@
 | L2 — évaluation PWM hors ligne TP06/TP14 | v0.33.0 PC : campagnes de fronts importées, tolérances et incertitude, verdicts par cycle et consigne, export JSON ; tests unitaires et exemples synthétiques. Quatre scénarios synthétiques confirmés visuellement sur macOS par l’opérateur ; colonnes tronquées constatées. |
 | L2 — évaluation analogique hors ligne et démonstrations | v0.34.0 PC : TP07/TP08, 8 campagnes intégrées TP06/07/08/14, tableaux de détail et courbes ; recettes graphiques TP06/TP07/TP14 nominal et défaut, TP08 nominal confirmées par l’opérateur sur macOS ; défaut TP08 à confirmer. |
 | L2 — évaluation des communications hors ligne | v0.35.0 PC : TP10/TP11/TP12, 14 démonstrations intégrées, comparaison des symboles, filtre des défauts, bandes PWM/analogique et erreur maximale analogique ; huit rapports synthétiques TP10/11/12/14 vérifiés, autres essais confirmés par l’opérateur. |
-| L2 — évaluation avancée hors ligne | v0.36.0 PC : TP09/13/15/16, 22 démonstrations intégrées, vérification des blocs, durées, réponses thermiques et horodatages ; recette graphique à effectuer. |
+| L2 — évaluation avancée hors ligne | v0.36.0 PC : TP09/13/15/16, 22 démonstrations intégrées, vérification des blocs, durées, réponses thermiques et horodatages ; huit rapports synthétiques opérateur vérifiés. |
+| L2 — évaluation numérique hors ligne | v0.37.0 PC : TP01–TP05, chronogrammes et verdicts par cycle/stimulus ; 32 démonstrations pour les 16 TP principaux ; recette graphique à effectuer. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

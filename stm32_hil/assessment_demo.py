@@ -5,10 +5,47 @@ from . import analog_assessment as analog
 
 from . import bus_assessment as bus
 from . import advanced_assessment as adv
+from . import digital_assessment as digital
 
-PROFILES = ("TP06", "TP07", "TP08", "TP09", "TP10", "TP11", "TP12", "TP13", "TP14", "TP15", "TP16")
+PROFILES = ("TP01", "TP02", "TP03", "TP04", "TP05", "TP06", "TP07", "TP08", "TP09", "TP10", "TP11", "TP12", "TP13", "TP14", "TP15", "TP16")
 
 def make(profile, faulty=False):
+    if profile in digital.PROFILES:
+        scenarios=[]
+        def event(t,ch,v):return dict(time_us=t,channel=ch,level=v)
+        if profile in ("TP02","TP03"):
+            events=[]
+            for i in range(20):
+                t=100000+i*100000
+                if profile=="TP02":
+                    level=1-i%2
+                    events.append(event(t,"G1",level))
+                    delay=60000 if faulty and i==9 else 3000
+                    events.append(event(t+delay,"D1",level))
+                else:
+                    events.extend([event(t,"G1",1),event(t+20000,"G1",0)])
+                    if not (faulty and i==9):
+                        events.extend([event(t+2000,"P1",1),event(t+3000,"P1",0)])
+            scenarios.append(dict(start_us=0,end_us=2100000,lost_events=0,
+                events=sorted(events,key=lambda e:e["time_us"])))
+        else:
+            for target in (100,500,1000) if profile=="TP05" else (1,) if profile=="TP01" else (1000,):
+                period=round(1e6/target);n=100 if profile=="TP04" else 10
+                if profile=="TP04" and faulty:period=1100
+                channel={"TP01":"D1","TP04":"P1","TP05":"G3"}[profile]
+                events=[]
+                for i in range(n+1):
+                    events.append(event(i*period,channel,1))
+                    if i<n:
+                        width=round(period*(.7 if profile=="TP01" and faulty and i==4 else .5))
+                        events.append(event(i*period+width,channel,0))
+                scenario=dict(start_us=0,end_us=n*period,lost_events=0,events=events)
+                if profile=="TP05":
+                    reports=[float(target)]*10
+                    if faulty and target==500:reports[4]=550.
+                    scenario.update(reference_hz=target,reported_hz=reports)
+                scenarios.append(scenario)
+        return dict(format=digital.FORMAT,profile=profile,source="SYNTHETIC",scenarios=scenarios)
     if profile in adv.PROFILES:
         records=[]
         if profile=="TP09":
@@ -83,4 +120,4 @@ def make(profile, faulty=False):
 def evaluate_demo(profile, faulty=False):
     obj = make(profile, faulty)
     raw = json.dumps(obj, sort_keys=True, allow_nan=False).encode()
-    return (adv if profile in adv.PROFILES else bus if profile in bus.PROFILES else pwm if profile in pwm.RULES else analog).assess_bytes(raw)
+    return (digital if profile in digital.PROFILES else adv if profile in adv.PROFILES else bus if profile in bus.PROFILES else pwm if profile in pwm.RULES else analog).assess_bytes(raw)

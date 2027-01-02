@@ -23,19 +23,22 @@ class AdvancedReview(QtWidgets.QDialog):
         super().__init__(parent)
         self.result=result
         self.source_path=Path(source_path).resolve() if source_path else None
-        self.setWindowTitle("Évaluation des TP avancés — hors ligne")
+        self.setWindowTitle("Évaluation des TP — hors ligne")
         self.resize(1080,700)
         layout=QtWidgets.QVBoxLayout(self)
         layout.addWidget(title_label(result))
-        summary=QtWidgets.QLabel(f"Éléments : {result['observed_count']}/{result['expected_count']} · "
+        coverage=(f"Fronts fournis : {result['observed_count']}" if result["expected_count"] is None else
+                  f"Éléments : {result['observed_count']}/{result['expected_count']}")
+        summary=QtWidgets.QLabel(coverage+" · "
             f"écarts : {result['error_count']} · pertes déclarées : {result['lost_records']}")
         summary.setWordWrap(True);layout.addWidget(summary)
         metrics=[]
         for key,value in result["metrics"].items():
             label,unit=METRICS[key]
             metrics.append(f"{label} : {value:.3f} {unit}" if value is not None else f"{label} : —")
-        info=QtWidgets.QLabel(" · ".join(metrics))
-        info.setWordWrap(True);layout.addWidget(info)
+        if metrics:
+            info=QtWidgets.QLabel(" · ".join(metrics))
+            info.setWordWrap(True);layout.addWidget(info)
         tabs=QtWidgets.QTabWidget();layout.addWidget(tabs,1)
         rows=[[r["label"],r["expected"],r["observed"],r["status"]] for r in result["records"]]
         tabs.addTab(filterable_table(["Élément","Attendu","Observé","Verdict"],rows),"Résultats")
