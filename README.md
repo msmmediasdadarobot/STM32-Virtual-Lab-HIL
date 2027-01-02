@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.44.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.44.1 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
 
 [Rapport de recette physique 0.31](reports/recette_physique_universelle_031.md) · [Interface protégée TP02](docs/interface_protegee_tp02.md).
 

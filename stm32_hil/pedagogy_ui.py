@@ -63,8 +63,14 @@ def points(value):
     w=QtWidgets.QDoubleSpinBox();w.setRange(0,20);w.setDecimals(2);w.setValue(value);return w
 
 class PedagogyDialog(QtWidgets.QDialog):
-    def __init__(self,path,parent=None):
-        super().__init__(parent);self.register=Register(path)
+    def __init__(self,path,parent=None,auth=None,token=None):
+        super().__init__(parent);self.auth=auth;self.token=token
+        if auth is not None:
+            from .access import RegisterAccess,NotebookAccess
+            auth.teacher(token);self.register=RegisterAccess(path,auth,token)
+            self.notebook_store=NotebookAccess(path,auth,token)
+        else:
+            self.register=Register(path);self.notebook_store=NotebookStore(path)
         self.setWindowTitle("STM32 Virtual Lab HIL — Gestion pédagogique locale")
         self.resize(1100,720)
         outer=QtWidgets.QVBoxLayout(self)
@@ -72,12 +78,13 @@ class PedagogyDialog(QtWidgets.QDialog):
         note=QtWidgets.QLabel("Registre local · Démonstrations HIL non notables · Comptes rendus notés manuellement, séparément du HIL.")
         note.setWordWrap(True);outer.addWidget(note)
         tabs=QtWidgets.QTabWidget();self.tabs=tabs;outer.addWidget(tabs,1)
-        self.notebook_store=NotebookStore(path)
         overview=QtWidgets.QWidget();overview_layout=QtWidgets.QVBoxLayout(overview)
         self.overview_stats=QtWidgets.QLabel();self.overview_stats.setWordWrap(True);self.overview_stats.setStyleSheet("font-size:17px;color:#55dbbd")
         overview_layout.addWidget(self.overview_stats)
         self.pending_button=button(overview_layout,"Ouvrir les rapports remis",self.open_inbox)
         button(overview_layout,"Ouvrir les évaluations HIL",lambda:tabs.setCurrentWidget(self.hil_page))
+        if auth is not None:
+            button(overview_layout,"Gérer les comptes étudiants",self.accounts)
         overview_layout.addStretch(1);tabs.addTab(overview,"Tableau de bord")
         dashboard=QtWidgets.QWidget();self.hil_page=dashboard;layout=QtWidgets.QVBoxLayout(dashboard)
         line=QtWidgets.QHBoxLayout()
@@ -150,6 +157,12 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.roster_search.textChanged.connect(self.refresh_roster)
         for c in (self.roster_group,self.roster_promotion,self.roster_state):c.currentIndexChanged.connect(self.refresh_roster)
         self.refresh()
+
+    def accounts(self):
+        from .auth_ui import AccountsDialog
+        try:
+            d=AccountsDialog(self.auth,self.token,self);d.exec();d.deleteLater()
+        except (ValueError,sqlite3.Error) as exc:self.error(exc)
 
     def open_inbox(self):
         self.inbox.refresh();self.tabs.setCurrentWidget(self.inbox)
@@ -386,7 +399,8 @@ class PedagogyDialog(QtWidgets.QDialog):
         try:
             r=self.selected();suggested=self.register.suggested(r)
             if suggested is None:raise ValueError("Aucune note pour une démonstration ou un résultat inconclusif")
-            reviewer=QtWidgets.QLineEdit(r["reviewer"] or "")
+            reviewer=QtWidgets.QLineEdit(self.register.identity()["username"] if self.auth else r["reviewer"] or "")
+            reviewer.setReadOnly(self.auth is not None)
             note=QtWidgets.QLineEdit();grade=points(r["grade"] if r["grade"] is not None else suggested)
             action=combo(["Valider la note","Retirer la note"])
             warning=QtWidgets.QLabel("Je confirme avoir vérifié l'identité, la provenance et le travail. Cette revue est locale et déclarative.")

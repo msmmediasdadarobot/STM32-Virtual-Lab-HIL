@@ -1,4 +1,4 @@
-# État de développement — application PC 0.44.0
+# État de développement — application PC 0.44.1
 
 | Sous-ensemble | État |
 |---|---|
@@ -60,3 +60,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 [Matrice scientifique](docs/matrice_conformite_scientifique.md) · [Feuille de route hybride](docs/feuille_route_hybride.md) · [Contrôle qualité 0.43](reports/controle_qualite_0.43.md).
 
 [Qualification 0.44](reports/controle_qualite_0.44.md) · [Procédure de recette locale](docs/recette_recherche_044.md).
+
+[Correctif de synchronisation et lancement 0.44.1](reports/controle_qualite_0.44.1.md).

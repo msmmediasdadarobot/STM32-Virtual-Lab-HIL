@@ -172,6 +172,8 @@ class Register:
             if (db.execute("SELECT 1 FROM attempts WHERE student_id=? LIMIT 1",(student_id,)).fetchone() or
                 db.execute("SELECT 1 FROM notebooks WHERE student_id=? LIMIT 1",(student_id,)).fetchone()):
                 raise ValueError("Historique existant : archiver cet étudiant au lieu de le supprimer")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='accounts'").fetchone() and db.execute("SELECT 1 FROM accounts WHERE student_id=?",(student_id,)).fetchone():
+                raise ValueError("Compte existant : archiver cet étudiant au lieu de le supprimer")
             if not db.execute("DELETE FROM students WHERE id=?",(student_id,)).rowcount:
                 raise ValueError("Étudiant inconnu")
 

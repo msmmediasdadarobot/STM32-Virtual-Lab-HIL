@@ -307,7 +307,8 @@ class InboxPanel(QtWidgets.QWidget):
         from .pedagogy_ui import form_dialog,points
         try:
             row=self.selected()
-            teacher=QtWidgets.QLineEdit(row["reviewer"] or "")
+            teacher=QtWidgets.QLineEdit(self.store.identity()["username"] if hasattr(self.store,"identity") else row["reviewer"] or "")
+            teacher.setReadOnly(hasattr(self.store,"identity"))
             feedback=QtWidgets.QPlainTextEdit(row["feedback"] or "")
             grade=points(0);grade.setMinimum(-1);grade.setSpecialValueText("Choisir une note")
             grade.setValue(row["grade"] if row["grade"] is not None else -1)
