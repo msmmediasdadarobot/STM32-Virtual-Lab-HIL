@@ -9,14 +9,18 @@ import secrets,threading,time,ssl,ipaddress,sqlite3,json
 from .auth import AuthStore
 from .scientific_review import ScientificReview,CRITERIA
 from .access import NotebookAccess,RegisterAccess
+from .student_portal import render as render_student
+from . import __version__
 
 COOKIE="nucleolab_portal"
 MAX_BODY=16384
 
 def _html(title,body):
     return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(title)}</title><style>
-    *{{box-sizing:border-box}}body{{font:16px system-ui;color:#e2edf3;background:#10202c;margin:0}}main{{max-width:1000px;margin:auto;padding:24px}}header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}section{{background:#1b3342;padding:20px;border:1px solid #375367;border-radius:12px;margin:16px 0}}h1{{font-size:26px}}h2{{font-size:20px}}label{{display:block;margin:12px 0}}input,select,button{{color:inherit;font:inherit;border-radius:6px;border:1px solid #7790a1;background:#132937;padding:9px;max-width:100%}}button{{background:#126c6a;cursor:pointer}}table{{width:100%;border-collapse:collapse}}td,th{{padding:9px;text-align:left;border-bottom:1px solid #496171}}small{{overflow-wrap:anywhere;color:#c1d4de}}p{{line-height:1.5}}fieldset{{border:1px solid #627d90;margin:15px 0}}.error{{color:#ffd29a}}a{{color:#76e3de}}</style>
-    <main><h1>{escape(title)}</h1>{body}</main></html>"""
+    *{{box-sizing:border-box}}body{{font:16px system-ui;color:#e2edf3;background:#10202c;margin:0}}main{{max-width:1000px;margin:auto;padding:24px}}header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}section{{background:#1b3342;padding:20px;border:1px solid #375367;border-radius:12px;margin:16px 0}}h1{{font-size:26px}}h2{{font-size:20px}}label{{display:block;margin:12px 0}}input,select,button{{color:inherit;font:inherit;border-radius:6px;border:1px solid #7790a1;background:#132937;padding:9px;max-width:100%}}button{{background:#126c6a;cursor:pointer}}table{{width:100%;border-collapse:collapse}}td,th{{padding:9px;text-align:left;border-bottom:1px solid #496171}}small{{overflow-wrap:anywhere;color:#c1d4de}}p{{line-height:1.5}}fieldset{{border:1px solid #627d90;margin:15px 0}}.error{{color:#ffd29a}}a{{color:#76e3de}}
+    .student-nav{{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}}.student-nav a,.student-action{{display:inline-block;text-decoration:none;border:1px solid #547286;border-radius:7px;padding:10px 14px}}.student-nav a[aria-current=page],.student-action{{background:#126c6a;color:#fff;border-color:#36aaa1}}a:focus-visible,button:focus-visible{{outline:3px solid #f6cd75;outline-offset:3px}}.student-intro{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}.student-intro h2{{margin:4px 0}}.student-muted{{color:#bdd1dc;font-size:14px}}.student-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}}.student-metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:12px}}.student-card{{border:1px solid #375367;background:#142a38;border-radius:10px;padding:16px;overflow-wrap:anywhere}}.student-card h3{{margin:12px 0 8px}}.student-card strong{{display:block;font-size:30px;color:#76e3de;margin-top:8px}}.student-tag{{display:inline-block;background:#244858;color:#b5e7e5;border-radius:5px;padding:5px 8px;font-size:13px}}.student-sheet h3{{margin-top:24px}}.student-preserve{{white-space:pre-wrap;overflow-wrap:anywhere}}.table-scroll{{overflow-x:auto}}footer{{margin-top:24px;color:#b7cad5;font-size:13px}}@media(max-width:600px){{main{{padding:14px}}section{{padding:14px}}}}@media print{{body,section,.student-card{{background:white;color:black}}.student-nav,form,footer{{display:none}}a,.student-muted{{color:#333}}}}
+    </style>
+    <main><h1>{escape(title)}</h1>{body}<footer>NucleoLab · {escape(__version__)}</footer></main></html>"""
 
 def _hidden(name,value):return f'<input type="hidden" name="{escape(name)}" value="{escape(str(value))}">'
 def _table(head,rows):
@@ -101,9 +105,14 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
             return '<form method="post" action="/logout">'+_hidden("csrf",csrf)+'<button>Déconnexion</button></form>'
         def do_GET(self):
             if not self.valid_host():self.send_error(403);return
-            if self.path!="/":self.send_error(404);return
+            if self.path!="/" and not self.path.startswith("/student/"):self.send_error(404);return
             try:realm,token,csrf,r=sessions.get(self.sid())
-            except ValueError:self.login_page();return
+            except ValueError:
+                if self.path=="/":self.login_page()
+                else:self.send_error(403)
+                return
+            if self.path!="/" and (realm!="regular" or r["role"]!="STUDENT" or r["must_change"]):
+                self.send_error(403);return
             body=self.logout_form(csrf)
             try:
                 if r["must_change"]:
@@ -127,8 +136,9 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                         a=c.aggregate(study);body+=f'<section><h2>{escape(study)}</h2>'+_table(["Paires","ICC(A,1)","Kappa linéaire"],[(a["n_pairs"],a["icc_a1"],a["linear_weighted_kappa"])])+'<small>Estimations descriptives, sans IC.</small></section>'
                 else:
                     access=RegisterAccess(account_database,accounts,token);notebook=NotebookAccess(account_database,accounts,token)
-                    body+='<section><h2>Mes séances</h2>'+_table(["Séance","TP"],[(x["label"],x["profile"]) for x in access.sessions()])+'</section>'
-                    summary=notebook.summary();body+='<section><h2>Mes carnets</h2>'+_table(["Brouillons","Remis","Corrigés"],[(summary["drafts"],summary["submitted"],summary["graded"])])+'</section>'
+                    try:body+=render_student(self.path,access,notebook)
+                    except LookupError:self.send_error(404);return
+                    except PermissionError:self.send_error(403);return
                 self.send_page("NucleoLab · Portail local",body)
             except (ValueError,sqlite3.Error):self.send_error(403)
         def do_POST(self):

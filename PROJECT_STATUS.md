@@ -1,4 +1,4 @@
-# État de développement — application PC 0.46.2
+# État de développement — application PC 0.47.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -75,3 +75,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 **0.46.1 —** Correctif ciblé des formulaires Web natifs (origine exacte strictement vérifiée). Aucune modification des données, du firmware ni du catalogue de TP.
 
 **0.46.2 —** Formulaire Web de changement de mot de passe : confirmation, messages de validation et protections existantes conservées.
+
+**0.47.0 —** Portail étudiant : tableau de bord, catalogue issu du noyau commun, 16 fiches, séances filtrées par groupe et consultation des carnets personnels avec notes et retours. Navigation Web en lecture seule ; simulation, édition/remise et commande matérielle Web restent à développer. [Recette](docs/recette_portail_etudiant_047.md).
