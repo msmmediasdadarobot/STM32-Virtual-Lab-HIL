@@ -128,3 +128,30 @@ class PedagogyForms(unittest.TestCase):
         self.assertEqual(self.window.roster.item(0,5).text(),"Archivé")
         self.window.sheet_select.setCurrentText("TP15")
         self.assertIn("PID",self.window.sheet_view.toPlainText())
+
+    def test_submitted_notebook_visible_and_grade_separate(self):
+        self.add()
+        store=self.window.notebook_store
+        sid=self.window.register.students()[0]["id"]
+        tid=self.window.register.add_session("Atelier","TP01","G1")
+        row=store.open(sid,tid)
+        from stm32_hil.notebook import FIELDS
+        store.save(row["id"],row["revision"],{k:"Réponse" for k,_ in FIELDS},True)
+        self.window.refresh()
+        self.assertEqual(self.window.inbox.table.rowCount(),1)
+        self.assertIn("1 en attente",self.window.pending_button.text())
+        self.window.open_inbox()
+        self.assertEqual(self.window.tabs.currentWidget(),self.window.inbox)
+        self.window.inbox.table.selectRow(0)
+        def correct(dialog):
+            dialog.findChild(QtWidgets.QLineEdit).setText("Prof")
+            dialog.findChild(QtWidgets.QPlainTextEdit).setPlainText("Justification")
+            dialog.findChild(QtWidgets.QDoubleSpinBox).setValue(16.5)
+            dialog.findChild(QtWidgets.QCheckBox).setChecked(True)
+            self.save(dialog)
+        self.interact(self.window.inbox.review,correct)
+        self.assertEqual(self.window.inbox.table.item(0,7).text(),"16.5")
+        self.assertIn("0 en attente",self.window.pending_button.text())
+        self.assertEqual(self.window.results.rowCount(),0)
+        self.assertEqual(self.window.report_progress_table.item(0,2).text(),"16.5/20")
+        self.assertEqual(self.window.progress_table.item(0,2).text(),"—")

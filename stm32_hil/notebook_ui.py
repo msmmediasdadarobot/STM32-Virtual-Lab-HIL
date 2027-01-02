@@ -1,4 +1,4 @@
-"""Qt carnet étudiant, sans commande directe sur la carte ni notation."""
+"""Qt carnet étudiant et correction manuelle distincte du HIL."""
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -98,7 +98,8 @@ class NotebookDialog(QtWidgets.QDialog):
         self.save_button.setEnabled(draft);self.submit_button.setEnabled(draft)
         self.instrument_button.setEnabled(draft and self.allow_instruments)
         self.update_progress()
-        self.return_view.setPlainText(f"{r['reviewer']} · {r['reviewed_utc']}\n\n{r['feedback']}" if r["state"]=="REVIEWED" else "Aucun retour pédagogique enregistré.")
+        grade=f"Note manuelle du compte rendu : {r['grade']:g}/20\n\n" if r["grade"] is not None else "Compte rendu non noté.\n\n"
+        self.return_view.setPlainText(grade+f"{r['reviewer']} · {r['reviewed_utc']}\n\n{r['feedback']}" if r["state"]=="REVIEWED" else "Aucun retour pédagogique enregistré.")
 
     def content(self):return {k:e.toPlainText() for k,e in self.editors.items()}
     def dirty(self):return self.row["state"]=="DRAFT" and self.content()!=self.row["content"]
@@ -131,30 +132,50 @@ class NotebookDialog(QtWidgets.QDialog):
     def reject(self):
         if self.can_close():super().reject()
 
-class InboxDialog(QtWidgets.QDialog):
-    def __init__(self,store,parent=None,protected=()):
+class InboxPanel(QtWidgets.QWidget):
+    def __init__(self,store,parent=None,protected=(),on_change=None):
         super().__init__(parent);self.store=store;self.protected=protected
-        self.setWindowTitle("Suivi des carnets — registre local");self.resize(950,650)
+        self.on_change=on_change
         layout=QtWidgets.QVBoxLayout(self)
-        self.table=QtWidgets.QTableWidget(0,7);self.table.setHorizontalHeaderLabels(["ID","Code","Nom","TP","Session","État","Remis UTC"])
+        filters=QtWidgets.QHBoxLayout();layout.addLayout(filters)
+        self.student_filter=QtWidgets.QComboBox();self.session_filter=QtWidgets.QComboBox();self.state_filter=QtWidgets.QComboBox()
+        for title,widget in (("Étudiant",self.student_filter),("Session",self.session_filter),("État",self.state_filter)):
+            filters.addWidget(QtWidgets.QLabel(title));filters.addWidget(widget,1)
+        for label,key in (("En attente de note","PENDING"),("Tous","ALL"),("Notés","GRADED"),("Brouillons","DRAFT")):self.state_filter.addItem(label,key)
+        self.state_filter.setCurrentIndex(1)
+        self.table=QtWidgets.QTableWidget(0,8);self.table.setHorizontalHeaderLabels(["ID","Code","Nom","TP","Session","État","Remis UTC","Note rapport /20"])
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.table,1)
         line=QtWidgets.QHBoxLayout();layout.addLayout(line)
-        for label,callback in (("Consulter",self.view),("Retour pédagogique",self.review),("Exporter PDF",self.pdf),("Actualiser",self.refresh)):
+        for label,callback in (("Consulter",self.view),("Corriger / noter",self.review),("Historique",self.history),("Exporter PDF",self.pdf),("Actualiser",self.refresh)):
             b=QtWidgets.QPushButton(label);line.addWidget(b);b.clicked.connect(callback)
-        self.feedback=QtWidgets.QLabel("Remises locales déclaratives ; aucune note attribuée ici.");self.feedback.setWordWrap(True);layout.addWidget(self.feedback)
+        self.feedback=QtWidgets.QLabel();self.feedback.setWordWrap(True);self.feedback.setTextFormat(QtCore.Qt.TextFormat.PlainText);layout.addWidget(self.feedback)
+        for c in (self.student_filter,self.session_filter,self.state_filter):c.currentIndexChanged.connect(self.refresh_rows)
         self.refresh()
 
     def refresh(self):
-        self.rows=self.store.list();self.table.setRowCount(len(self.rows))
-        counts={k:sum(r["state"]==k for r in self.rows) for k in STATE_LABELS}
-        self.feedback.setText(f"{counts['DRAFT']} brouillon(s) · {counts['SUBMITTED']} remis · {counts['REVIEWED']} avec retour. Aucune note attribuée ici.")
+        for c,rows,label in ((self.student_filter,self.store.register.students(),lambda r:f"{r['code']} · {r['name']}"),
+                             (self.session_filter,self.store.register.sessions(),lambda r:f"{r['profile']} · {r['label']}")):
+            previous=c.currentData();c.blockSignals(True);c.clear();c.addItem("Tous",None)
+            for r in rows:c.addItem(label(r),r["id"])
+            c.setCurrentIndex(max(0,c.findData(previous)));c.blockSignals(False)
+        self.refresh_rows()
+    def refresh_rows(self,*_):
+        sid=self.student_filter.currentData();tid=self.session_filter.currentData()
+        all_rows=self.store.list(student_id=sid,session_id=tid)
+        state=self.state_filter.currentData()
+        self.rows=[r for r in all_rows if state=="ALL" or (state=="PENDING" and r["state"]!="DRAFT" and r["grade"] is None)
+                   or (state=="GRADED" and r["grade"] is not None) or (state=="DRAFT" and r["state"]=="DRAFT")]
+        self.table.setRowCount(len(self.rows))
+        d=self.store.summary(sid,tid)
+        self.feedback.setText(f"{d['drafts']} brouillon(s) · {d['submitted']} remis · {d['pending']} en attente de note · {d['graded']} noté(s). Notes de rapport distinctes du HIL.")
         for i,r in enumerate(self.rows):
-            for j,value in enumerate((r["id"],r["code"],r["name"],r["profile"],r["label"],STATE_LABELS[r["state"]],r["submitted_utc"])):
-                self.table.setItem(i,j,QtWidgets.QTableWidgetItem(str(value or "—")))
+            label="Noté" if r["grade"] is not None else STATE_LABELS[r["state"]]
+            for j,value in enumerate((r["id"],r["code"],r["name"],r["profile"],r["label"],label,r["submitted_utc"],r["grade"])):
+                self.table.setItem(i,j,QtWidgets.QTableWidgetItem("—" if value is None else str(value)))
     def selected(self):
         i=self.table.currentRow()
         if i<0 or i>=len(self.rows):raise ValueError("Sélectionner un travail remis")
@@ -167,16 +188,40 @@ class InboxDialog(QtWidgets.QDialog):
             l=QtWidgets.QVBoxLayout(d);view=QtWidgets.QTextBrowser();view.setHtml(report_html(row));l.addWidget(view);d.exec()
         except (ValueError,sqlite3.Error) as exc:self.feedback.setText(str(exc))
     def review(self):
-        from .pedagogy_ui import form_dialog
+        from .pedagogy_ui import form_dialog,points
         try:
             row=self.selected()
-            if row["state"]!="SUBMITTED":raise ValueError("Retour déjà enregistré")
-            teacher=QtWidgets.QLineEdit();feedback=QtWidgets.QPlainTextEdit()
-            saved,_=form_dialog(self,"Retour pédagogique",[("Enseignant",teacher),("Observations",feedback)],
-                lambda:self.store.review(row["id"],teacher.text(),feedback.toPlainText()))
-            if saved:self.refresh();self.feedback.setText("Retour pédagogique enregistré.")
+            teacher=QtWidgets.QLineEdit(row["reviewer"] or "")
+            feedback=QtWidgets.QPlainTextEdit(row["feedback"] or "")
+            grade=points(0);grade.setMinimum(-1);grade.setSpecialValueText("Choisir une note")
+            grade.setValue(row["grade"] if row["grade"] is not None else -1)
+            confirmed=QtWidgets.QCheckBox("Je confirme la note manuelle saisie")
+            def save():
+                if not confirmed.isChecked():raise ValueError("Confirmer la note manuelle")
+                return self.store.correct(row["id"],row["revision"],teacher.text(),feedback.toPlainText(),grade.value())
+            saved,_=form_dialog(self,"Correction manuelle du compte rendu",[("Enseignant",teacher),("Justification",feedback),
+                ("Note rapport /20",grade),("",confirmed)],save)
+            if saved:
+                self.refresh();self.feedback.setText("Correction enregistrée. Historique conservé.")
+                if self.on_change:self.on_change()
+        except (ValueError,sqlite3.Error) as exc:self.feedback.setText(str(exc))
+    def history(self):
+        try:
+            row=self.selected();d=QtWidgets.QDialog(self);d.setWindowTitle("Historique des corrections");d.resize(650,450)
+            layout=QtWidgets.QVBoxLayout(d);view=QtWidgets.QPlainTextEdit();view.setReadOnly(True)
+            entries=self.store.history(row["id"])
+            view.setPlainText("\n\n".join(f"{r['reviewed_utc']} · {r['reviewer']} · "+(f"{r['grade']:g}/20" if r["grade"] is not None else "Sans note")+"\n"+r["feedback"] for r in entries) or "Aucune correction")
+            layout.addWidget(view);d.exec()
         except (ValueError,sqlite3.Error) as exc:self.feedback.setText(str(exc))
     def pdf(self):
         try:
             if export_pdf(self,self.store,self.selected(),self.protected):self.feedback.setText("Compte rendu PDF exporté.")
         except (ValueError,OSError,sqlite3.Error) as exc:self.feedback.setText(str(exc))
+
+
+class InboxDialog(QtWidgets.QDialog):
+    """Compatibility wrapper; the main register embeds InboxPanel directly."""
+    def __init__(self,store,parent=None,protected=()):
+        super().__init__(parent);self.resize(950,650);self.setWindowTitle("Rapports remis")
+        layout=QtWidgets.QVBoxLayout(self);self.panel=InboxPanel(store,self,protected);layout.addWidget(self.panel)
+        self.table=self.panel.table

@@ -95,6 +95,11 @@ CREATE TABLE IF NOT EXISTS notebooks(
  created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL, submitted_utc TEXT,
  reviewer TEXT, feedback TEXT, reviewed_utc TEXT,
  UNIQUE(student_id,session_id));
+CREATE TABLE IF NOT EXISTS notebook_corrections(
+ id INTEGER PRIMARY KEY, notebook_id INTEGER NOT NULL REFERENCES notebooks(id),
+ grade REAL NOT NULL CHECK(grade>=0 AND grade<=20),
+ reviewer TEXT NOT NULL, feedback TEXT NOT NULL, reviewed_utc TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS notebook_corrections_by_notebook ON notebook_corrections(notebook_id,id);
 """
 
 class Register:

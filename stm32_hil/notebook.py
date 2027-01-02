@@ -1,7 +1,9 @@
 """Carnet étudiant local et déclaratif, distinct des évaluations de captures."""
 import html
 import json
-from .pedagogy import Register, clean, now
+from .pedagogy import Register, clean, now, number, PROFILES, csv_safe
+import csv
+from pathlib import Path
 from .lab_sheets import sheet
 
 FIELDS=(("prep","Préparation"),("measurements","Mesures / observations"),
@@ -44,20 +46,31 @@ class NotebookStore:
                     (student_id,session_id,json.dumps(dict.fromkeys((k for k,_ in FIELDS),"")),stamp,stamp)).lastrowid
         return self.get(id_)
 
-    def list(self,submitted_only=False):
+    def list(self,submitted_only=False,student_id=None,session_id=None):
         sql="""SELECT n.id,n.student_id,n.session_id,n.state,n.revision,n.created_utc,n.updated_utc,n.submitted_utc,
-           n.reviewer,n.reviewed_utc,s.code,s.name,s.promotion,t.group_name,t.profile,t.label
-           FROM notebooks n JOIN students s ON s.id=n.student_id JOIN teaching_sessions t ON t.id=n.session_id"""
-        if submitted_only:sql+=" WHERE n.state IN ('SUBMITTED','REVIEWED')"
-        with self.register.db() as db:return [dict(r) for r in db.execute(sql+" ORDER BY n.id DESC")]
+           COALESCE(c.reviewer,n.reviewer) AS reviewer,COALESCE(c.reviewed_utc,n.reviewed_utc) AS reviewed_utc,
+           c.grade,s.code,s.name,s.promotion,t.group_name,t.profile,t.label
+           FROM notebooks n JOIN students s ON s.id=n.student_id JOIN teaching_sessions t ON t.id=n.session_id
+           LEFT JOIN notebook_corrections c ON c.id=(SELECT max(id) FROM notebook_corrections WHERE notebook_id=n.id)
+           WHERE 1=1"""
+        params=[]
+        if submitted_only:sql+=" AND n.state IN ('SUBMITTED','REVIEWED')"
+        if student_id is not None:sql+=" AND n.student_id=?";params.append(student_id)
+        if session_id is not None:sql+=" AND n.session_id=?";params.append(session_id)
+        with self.register.db() as db:return [dict(r) for r in db.execute(sql+" ORDER BY n.id DESC",params)]
 
     def get(self,id_):
         with self.register.db() as db:
-            row=db.execute("""SELECT n.*,s.code,s.name,s.promotion,t.group_name,t.profile,t.label
+            row=db.execute("""SELECT n.*,s.code,s.name,s.promotion,t.group_name,t.profile,t.label,
+                c.grade,c.reviewer AS correction_reviewer,c.feedback AS correction_feedback,c.reviewed_utc AS correction_utc
                 FROM notebooks n JOIN students s ON s.id=n.student_id JOIN teaching_sessions t ON t.id=n.session_id
+                LEFT JOIN notebook_corrections c ON c.id=(SELECT max(id) FROM notebook_corrections WHERE notebook_id=n.id)
                 WHERE n.id=?""",(id_,)).fetchone()
         if row is None:raise ValueError("Carnet inconnu")
-        r=dict(row);r["content"]=json.loads(r["content"]);return r
+        r=dict(row);r["content"]=json.loads(r["content"])
+        if r["grade"] is not None:
+            r.update(reviewer=r["correction_reviewer"],feedback=r["correction_feedback"],reviewed_utc=r["correction_utc"])
+        return r
 
     def save(self,id_,revision,content,submit=False):
         validated_content=validated(content,submit)
@@ -82,9 +95,60 @@ class NotebookStore:
                 raise ValueError("Seul un carnet remis et non encore consulté peut recevoir un retour")
         return self.get(id_)
 
+    def correct(self,id_,revision,reviewer,feedback,grade):
+        """Explicit correction with immutable history; no HIL attempt is created."""
+        reviewer=clean(reviewer,"Enseignant")
+        if not number(grade):raise ValueError("Note manuelle requise, entre 0 et 20")
+        if not isinstance(feedback,str) or not feedback.strip() or len(feedback)>LIMIT or any(ord(c)<32 and c not in "\n\r\t" for c in feedback):
+            raise ValueError("Justification pédagogique requise (20 000 caractères maximum)")
+        with self.register.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            r=db.execute("SELECT state,revision FROM notebooks WHERE id=?",(id_,)).fetchone()
+            if not r or r["state"] not in ("SUBMITTED","REVIEWED") or r["revision"]!=revision:
+                raise ValueError("Carnet non remis ou modifié : actualiser avant correction")
+            stamp=now()
+            db.execute("INSERT INTO notebook_corrections(notebook_id,grade,reviewer,feedback,reviewed_utc) VALUES(?,?,?,?,?)",
+                       (id_,grade,reviewer,feedback.strip(),stamp))
+            db.execute("UPDATE notebooks SET state='REVIEWED',revision=revision+1 WHERE id=?",(id_,))
+        return self.get(id_)
+
+    def history(self,id_):
+        with self.register.db() as db:
+            r=db.execute("SELECT reviewer,feedback,reviewed_utc FROM notebooks WHERE id=?",(id_,)).fetchone()
+            if r is None:raise ValueError("Carnet inconnu")
+            rows=[dict(c) for c in db.execute("SELECT grade,reviewer,feedback,reviewed_utc FROM notebook_corrections WHERE notebook_id=? ORDER BY id DESC",(id_,))]
+        if r["reviewer"]:rows.append(dict(r,grade=None))
+        return rows
+
+    def summary(self,student_id=None,session_id=None):
+        rows=self.list(student_id=student_id,session_id=session_id)
+        return dict(drafts=sum(r["state"]=="DRAFT" for r in rows),
+                    submitted=sum(r["state"]!="DRAFT" for r in rows),
+                    pending=sum(r["state"]!="DRAFT" and r["grade"] is None for r in rows),
+                    graded=sum(r["grade"] is not None for r in rows))
+
+    def progress(self,students):
+        # Most recently submitted report per student/TP; a draft never replaces a submission.
+        latest={}
+        for r in sorted(self.list(submitted_only=True),key=lambda r:(r["submitted_utc"] or "",r["id"]),reverse=True):
+            latest.setdefault((r["student_id"],r["profile"]),r)
+        return [dict(student=s,cells={tp:latest.get((s["id"],tp)) for tp in PROFILES}) for s in students]
+
+def export_notebook_progress(path,rows):
+    with Path(path).open("w",encoding="utf-8-sig",newline="") as f:
+        w=csv.writer(f,delimiter=";")
+        w.writerow(["code","nom",*[field for p in PROFILES for field in (p+"_etat",p+"_note_rapport_sur_20")]])
+        for r in rows:
+            s=r["student"];values=[s["code"],s["name"]]
+            for p in PROFILES:
+                cell=r["cells"][p]
+                values.extend(("Noté" if cell["grade"] is not None else "Remis",cell["grade"]) if cell else (None,None))
+            w.writerow([csv_safe(v) for v in values])
+
+
 def report_html(r):
     """Un compte rendu déclaratif, sans verdict ou note HIL."""
-    esc=lambda x:html.escape(str(x or "—")).replace("\n","<br/>")
+    esc=lambda x:html.escape(str(x if x is not None and x!="" else "—")).replace("\n","<br/>")
     p=sheet(r["profile"])
     body=f"<h1>STM32 Virtual Lab HIL</h1><h2>{esc(p['title'])}</h2>"
     body+=f"<p>{esc(r['code'])} · {esc(r['name'])}<br/>Groupe : {esc(r['group_name'])} · Promotion : {esc(r['promotion'])}<br/>Session : {esc(r['label'])}<br/>État : {esc(STATE_LABELS[r['state']])} · Remis UTC : {esc(r['submitted_utc'])}</p>"
@@ -92,5 +156,6 @@ def report_html(r):
     body+=f"<h3>Objectif</h3><p>{esc(p['objective'])}</p>"
     for key,label in FIELDS:body+=f"<h3>{esc(label)}</h3><p>{esc(r['content'][key])}</p>"
     if r["state"]=="REVIEWED":
+        if r["grade"] is not None:body+=f"<h3>Note manuelle du compte rendu : {r['grade']:g}/20</h3>"
         body+=f"<h3>Retour pédagogique</h3><p>{esc(r['reviewer'])} · {esc(r['reviewed_utc'])}</p><p>{esc(r['feedback'])}</p>"
     return body

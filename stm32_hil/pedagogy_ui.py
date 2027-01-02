@@ -7,6 +7,8 @@ from PySide6 import QtCore,QtGui,QtWidgets,QtPrintSupport
 from .pedagogy import Register,PROFILES,export_csv
 from .roster import read_roster,write_template,filtered_students,export_progress
 from .lab_sheets import sheet
+from .notebook import NotebookStore,export_notebook_progress
+from .notebook_ui import InboxPanel
 
 def grid(headers):
     w=QtWidgets.QTableWidget(0,len(headers))
@@ -67,10 +69,17 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.resize(1100,720)
         outer=QtWidgets.QVBoxLayout(self)
         title=QtWidgets.QLabel("Gestion pédagogique");title.setStyleSheet("font-size:22px;font-weight:bold");outer.addWidget(title)
-        note=QtWidgets.QLabel("Registre local · Les démonstrations ne sont jamais notées. Toute note externe exige une revue explicite.")
+        note=QtWidgets.QLabel("Registre local · Démonstrations HIL non notables · Comptes rendus notés manuellement, séparément du HIL.")
         note.setWordWrap(True);outer.addWidget(note)
-        tabs=QtWidgets.QTabWidget();outer.addWidget(tabs,1)
-        dashboard=QtWidgets.QWidget();layout=QtWidgets.QVBoxLayout(dashboard)
+        tabs=QtWidgets.QTabWidget();self.tabs=tabs;outer.addWidget(tabs,1)
+        self.notebook_store=NotebookStore(path)
+        overview=QtWidgets.QWidget();overview_layout=QtWidgets.QVBoxLayout(overview)
+        self.overview_stats=QtWidgets.QLabel();self.overview_stats.setWordWrap(True);self.overview_stats.setStyleSheet("font-size:17px;color:#55dbbd")
+        overview_layout.addWidget(self.overview_stats)
+        self.pending_button=button(overview_layout,"Ouvrir les rapports remis",self.open_inbox)
+        button(overview_layout,"Ouvrir les évaluations HIL",lambda:tabs.setCurrentWidget(self.hil_page))
+        overview_layout.addStretch(1);tabs.addTab(overview,"Tableau de bord")
+        dashboard=QtWidgets.QWidget();self.hil_page=dashboard;layout=QtWidgets.QVBoxLayout(dashboard)
         line=QtWidgets.QHBoxLayout()
         self.student_filter=QtWidgets.QComboBox();self.session_filter=QtWidgets.QComboBox()
         line.addWidget(QtWidgets.QLabel("Étudiant"));line.addWidget(self.student_filter,1)
@@ -89,9 +98,7 @@ class PedagogyDialog(QtWidgets.QDialog):
         actions=QtWidgets.QHBoxLayout()
         button(actions,"CSV des résultats",self.csv)
         button(actions,"PDF individuel",self.pdf)
-        button(actions,"Travaux remis",self.open_inbox)
         layout.addLayout(actions)
-        tabs.addTab(dashboard,"Tableau de bord")
         roster=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(roster)
         filters=QtWidgets.QHBoxLayout()
         self.roster_search=QtWidgets.QLineEdit();self.roster_search.setPlaceholderText("Rechercher code ou nom")
@@ -113,12 +120,24 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.sessions=grid(["ID","Intitulé","TP","Groupe","PASS /20","FAIL /20","Création UTC"]);l.addWidget(self.sessions,1)
         line=QtWidgets.QHBoxLayout();button(line,"Créer session",self.add_session);l.addLayout(line)
         tabs.addTab(sessions,"Sessions")
+        parent_db=getattr(parent,"db_path",None)
+        self.inbox=InboxPanel(self.notebook_store,self,protected=(parent_db,) if parent_db else (),on_change=self.refresh_overview_and_progress)
+        tabs.addTab(self.inbox,"Rapports remis")
+        tabs.addTab(dashboard,"Évaluations HIL")
         progress=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(progress)
         info=QtWidgets.QLabel("Dernière tentative externe par TP · filtres de l’onglet Étudiants · aucune démonstration comptée. Moyenne descriptive des notes validées, non officielle.")
-        info.setWordWrap(True);l.addWidget(info)
+        info.setWordWrap(True)
         self.progress_table=grid(["Code","Nom",*PROFILES,"TP observés /16","TP notés /16","Moy. /20"])
-        l.addWidget(self.progress_table,1)
-        button(l,"Exporter le relevé CSV",self.progress_csv)
+        progress_tabs=QtWidgets.QTabWidget();l.addWidget(progress_tabs,1)
+        hil_progress=QtWidgets.QWidget();hl=QtWidgets.QVBoxLayout(hil_progress)
+        hl.addWidget(info);hl.addWidget(self.progress_table,1);button(hl,"Exporter le relevé HIL CSV",self.progress_csv)
+        progress_tabs.addTab(hil_progress,"Résultats HIL")
+        report_progress=QtWidgets.QWidget();rl=QtWidgets.QVBoxLayout(report_progress)
+        desc=QtWidgets.QLabel("Dernier rapport remis par TP · note manuelle distincte du HIL. Les brouillons ne sont pas comptés.")
+        desc.setWordWrap(True);rl.addWidget(desc)
+        self.report_progress_table=grid(["Code","Nom",*PROFILES,"Rapports remis","Rapports notés"])
+        rl.addWidget(self.report_progress_table,1);button(rl,"Exporter les notes des rapports CSV",self.report_progress_csv)
+        progress_tabs.addTab(report_progress,"Comptes rendus")
         tabs.addTab(progress,"Suivi des TP")
         sheets=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(sheets)
         self.sheet_select=combo(PROFILES);l.addWidget(self.sheet_select)
@@ -133,13 +152,18 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.refresh()
 
     def open_inbox(self):
-        from .notebook import NotebookStore
-        from .notebook_ui import InboxDialog
-        try:
-            parent_db=getattr(self.parent(),"db_path",None)
-            d=InboxDialog(NotebookStore(self.register.path),self,protected=(parent_db,) if parent_db else ())
-            d.exec();d.deleteLater()
-        except (OSError,sqlite3.Error,ValueError) as exc:self.error(exc)
+        self.inbox.refresh();self.tabs.setCurrentWidget(self.inbox)
+
+    def refresh_overview_and_progress(self):
+        self.refresh_overview()
+        self.refresh_progress()
+
+    def refresh_overview(self):
+        reports=self.notebook_store.summary();hil=self.register.dashboard()
+        self.overview_stats.setText(f"Étudiants actifs : {sum(bool(s['active']) for s in self.register.students())} · Sessions : {len(self.register.sessions())}\n\n"
+            f"Comptes rendus : {reports['submitted']} remis · {reports['pending']} en attente de note · {reports['graded']} notés · {reports['drafts']} brouillons\n\n"
+            f"Évaluations HIL : {hil['attempts']} tentatives · {hil['external']} externes · {hil['synthetic']} démonstrations")
+        self.pending_button.setText(f"Rapports remis — {reports['pending']} en attente de note")
 
     def error(self,exc):
         self.feedback.setText(str(exc))
@@ -158,7 +182,7 @@ class PedagogyDialog(QtWidgets.QDialog):
             old=c.currentData();c.blockSignals(True);c.clear();c.addItem("Tous",None)
             for r in rows:c.addItem(text(r),r["id"])
             c.setCurrentIndex(max(0,c.findData(old)));c.blockSignals(False)
-        self.refresh_results()
+        self.refresh_results();self.inbox.refresh();self.refresh_overview()
 
     def filtered(self):
         return filtered_students(self.register.students(),self.roster_search.text(),self.roster_group.currentData(),
@@ -172,7 +196,8 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.refresh_progress(students)
 
     def refresh_progress(self,students=None):
-        self.progress_rows=self.register.progress(self.filtered() if students is None else students)
+        students=self.filtered() if students is None else students
+        self.progress_rows=self.register.progress(students)
         rows=[]
         for r in self.progress_rows:
             cells=[]
@@ -189,6 +214,21 @@ class PedagogyDialog(QtWidgets.QDialog):
                     item=self.progress_table.item(i,j)
                     item.setToolTip(f"Session : {c['session']} · tentative #{c['attempt_id']}")
                     item.setForeground(QtGui.QBrush(QtGui.QColor({"PASS":"#5ee6af","FAIL":"#ff8585","INCONCLUSIF":"#f9ca74"}[c["status"]])))
+
+        self.report_progress_rows=self.notebook_store.progress(students)
+        items=[]
+        for r in self.report_progress_rows:
+            cells=list(r["cells"].values())
+            items.append([r["student"]["code"],r["student"]["name"],*
+                ["—" if c is None else ("Remis" if c["grade"] is None else f"{c['grade']:g}/20") for c in cells],
+                sum(c is not None for c in cells),sum(c is not None and c["grade"] is not None for c in cells)])
+        fill(self.report_progress_table,items)
+
+    def report_progress_csv(self):
+        path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Relevé des comptes rendus","releve_rapports.csv","CSV (*.csv)")
+        if path:
+            try:self.protect_db(path);export_notebook_progress(path,self.report_progress_rows);self.feedback.setText("Relevé des rapports exporté.")
+            except (ValueError,OSError) as exc:self.error(exc)
 
     def show_sheet(self,*_):
         info=sheet(self.sheet_select.currentText())
@@ -279,7 +319,7 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.stats.setText(f"{d['attempts']} tentative(s) · {d['synthetic']} démo(s) · {d['external']} externe(s) · "
             f"PASS {d['counts']['PASS']} / FAIL {d['counts']['FAIL']} / INCONCLUSIF {d['counts']['INCONCLUSIF']}\n"
             f"Dernières tentatives notées : {d['graded_latest']} · moyenne {avg}")
-        self.refresh_progress()
+        self.refresh_progress();self.refresh_overview()
 
     def selected(self):
         i=self.results.currentRow()
