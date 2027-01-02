@@ -101,19 +101,52 @@ def ancova(y,pre,group,clusters,interaction=False):
     return {"effect":b,"se":se,"ci95":[float(b-crit*se),float(b+crit*se)],"p":float(2*t.sf(abs(b/se),df)),
             "n":n,"clusters":g,"df":df,"method":"OLS, cluster CR1 by binôme, Student G-1"}
 
-def _tables(path):
+def _read_tables(data):
     from docx import Document
-    doc=Document(BytesIO(path))
+    doc=Document(BytesIO(data))
     text=" ".join(p.text.casefold() for p in doc.paragraphs)
-    if not any(marker in text for marker in ("données fictives","données générées informatiquement")):
-        raise ValueError("Provenance synthétique non attestée : utiliser le futur import générique")
-    return [[[c.text.strip() for c in row.cells] for row in table.rows] for table in doc.tables]
+    marked=any(marker in text for marker in ("données fictives","données générées informatiquement"))
+    tables=[[[c.text.strip() for c in row.cells] for row in table.rows] for table in doc.tables]
+    return marked,tables
 
-def pedagogy(path,kappa_matrix=None):
+ANNEX_HEADER=["ID","Bin.","Pré","Câb.","Code","Fonct.","Diag.","Trans.","Post","Rét.","Min","Succ.","Aides","Err.","Gain","Arb."]
+DOUBLE_HEADER=["Étudiant","Correcteur A","Correcteur B","Écart absolu"]
+EXPERT_HEADER=["Dimension","Expert 1","Expert 2","Expert 3","I-CVI"]
+PILOT_HEADER=["Étudiant","Note /100","Temps (min)","Tâche réussie","Consignes claires"]
+
+def _matching(tables,header):
+    return [t for t in tables if t and t[0]==header]
+
+def _tables(data,reference_data=None):
+    marked,tables=_read_tables(data)
+    if marked:
+        return tables,None
+    if reference_data is None:
+        raise ValueError("Provenance synthétique non attestée : fournir la version source explicite")
+    reference_marked,previous=_read_tables(reference_data)
+    if not reference_marked:
+        raise ValueError("La version de référence doit déclarer la provenance synthétique")
+    # Compare all data used by the calculation, not just summaries or sample size.
+    for header,count in ((ANNEX_HEADER,2),(DOUBLE_HEADER,1),(EXPERT_HEADER,1)):
+        current=_matching(tables,header);old=_matching(previous,header)
+        if len(current)!=count or current!=old:
+            raise ValueError("Les données calculées ne correspondent pas à la source synthétique")
+    current=_matching(tables,PILOT_HEADER);old=_matching(previous,PILOT_HEADER)
+    if len(current)!=1 or len(old)!=1 or len(current[0])!=len(old[0]):
+        raise ValueError("Pilote non concordant")
+    # Some DOCX versions use non-text glyphs; only restore missing binary values
+    # from the content comparison, never infer from totals.
+    for row,prior in zip(current[0][1:],old[0][1:]):
+        if len(row)!=5 or len(prior)!=5 or row[:3]!=prior[:3] or any(v not in ("Oui","Non") for v in prior[3:]) or any(v not in ("",p) for v,p in zip(row[3:],prior[3:])):
+            raise ValueError("Pilote non concordant")
+        row[3:]=prior[3:]
+    return tables,sha256(reference_data).hexdigest()
+
+def pedagogy(path,kappa_matrix=None,*,synthetic_reference=None):
     data=_office_bytes(path)
-    tables=_tables(data)
+    tables,proof=_tables(data,_office_bytes(synthetic_reference) if synthetic_reference else None)
     # Fixed, validated headers rather than silently accepting a differently formatted document.
-    header=["ID","Bin.","Pré","Câb.","Code","Fonct.","Diag.","Trans.","Post","Rét.","Min","Succ.","Aides","Err.","Gain","Arb."]
+    header=ANNEX_HEADER
     annex=[table for table in tables if table[0]==header]
     if len(annex)!=2: raise ValueError("Deux annexes individuelles attendues")
     rows=[r for table in annex for r in table[1:]]
@@ -162,7 +195,10 @@ def pedagogy(path,kappa_matrix=None):
     cvi=[sum(numeric(v)>=3 for v in row[1:4])/3 for row in expert[1:]]
     pilot=next(t for t in tables if t[0]==["Étudiant","Note /100","Temps (min)","Tâche réussie","Consignes claires"])
     pilot_rows=pilot[1:]
-    return validate_aggregate({**source(data),"study":"pedagogie","source_kind":"synthetic_test","source_note":"Le document qualifie explicitement les données de générées/fictives. Ne démontre pas un effet réel.",
+    if any(v not in ("Oui","Non") for row in pilot_rows for v in row[3:5]):raise ValueError("Réponses binaires du pilote manquantes")
+    from .research_schema import PED_NOTE, PED_NOTE_PAIRED
+    provenance={"synthetic_reference_sha256":proof} if proof else {}
+    return validate_aggregate({**source(data),**provenance,"study":"pedagogie","source_kind":"synthetic_test","source_note":PED_NOTE_PAIRED if proof else PED_NOTE,
             "historical_version":None,"groups":summary,"post":ancova(a[:,6],a[:,0],group,clusters),
             "retention":ancova(a[:,7],a[:,0],group,clusters),"arbitrated":ancova(a[:,13],a[:,0],group,clusters),
             "interaction":ancova(a[:,6],a[:,0],group,clusters,True),

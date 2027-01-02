@@ -6,6 +6,7 @@ from datetime import datetime
 METRO_UNITS={"Frequence":"Hz","Rapport_cyclique":"points de %","Tension_DC":"V","Amplitude":"Vpp","Periode":"µs","Impulsion":"µs"}
 METRO_NOTE="Écart relatif observé seulement ; traçabilité, étalonnage et incertitude combinée non établis."
 PED_NOTE="Le document qualifie explicitement les données de générées/fictives. Ne démontre pas un effet réel."
+PED_NOTE_PAIRED="Annexes et doubles corrections identiques à la source explicitement synthétique ; réponses binaires manquantes du pilote reprises de cette source. Ne démontre pas un effet réel."
 KAPPA_ABSENT="Scores diagnostic individuels de B absents ; matrice agrégée de la figure 8 disponible séparément."
 KAPPA_NOTE="Scores B individuels absents ; bootstrap par binômes non reproductible."
 ARB_NOTE="Annexe Arb. ; pas de reconstitution des notes B par dimension."
@@ -40,7 +41,7 @@ def validate_aggregate(r):
     if study=="metrologie":
         _object(r,common+" threshold_percent metrics conformity note")
     elif study=="pedagogie":
-        _object(r,common+" source_note groups post retention arbitrated interaction icc kappa content_validity pilot arbitration_source")
+        _object(r,common+" source_note groups post retention arbitrated interaction icc kappa content_validity pilot arbitration_source"+(" synthetic_reference_sha256" if "synthetic_reference_sha256" in r else ""))
     else:_fail()
     if not isinstance(r["sha256"],str) or not re.fullmatch("[a-f0-9]{64}",r["sha256"]):_fail()
     try:
@@ -64,7 +65,11 @@ def validate_aggregate(r):
                 _number(m[key],lo,nullable=not has_values)
                 if not has_values and m[key] is not None:_fail()
     else:
-        _enum(r["source_kind"],"synthetic_test");_enum(r["source_note"],PED_NOTE);_enum(r["arbitration_source"],ARB_NOTE)
+        _enum(r["source_kind"],"synthetic_test");_enum(r["arbitration_source"],ARB_NOTE)
+        if "synthetic_reference_sha256" in r:
+            if not isinstance(r["synthetic_reference_sha256"],str) or not re.fullmatch("[a-f0-9]{64}",r["synthetic_reference_sha256"]):_fail()
+            _enum(r["source_note"],PED_NOTE_PAIRED)
+        else:_enum(r["source_note"],PED_NOTE)
         _object(r["groups"],"conventionnel hil")
         for m in r["groups"].values():
             _object(m,"n pre_mean post_mean retention_mean pre_sd post_sd retention_sd gain_mean time_mean successes aids_mean errors_mean competence_means")

@@ -11,9 +11,10 @@ def main():
     p=ArgumentParser(description=__doc__)
     p.add_argument("metrology",type=Path);p.add_argument("pedagogy",type=Path)
     p.add_argument("--kappa-matrix",type=Path,required=True)
+    p.add_argument("--synthetic-reference",type=Path)
     args=p.parse_args()
     m=metrology(args.metrology)
-    a=pedagogy(args.pedagogy,json.loads(args.kappa_matrix.read_text()))
+    a=pedagogy(args.pedagogy,json.loads(args.kappa_matrix.read_text()),synthetic_reference=args.synthetic_reference)
     # Baseline values independently reproduced in 0.43; compare with explicit tolerances.
     assert sum(x["n"] for x in m["metrics"].values())==34
     assert isclose(max(x["max_relative_percent"] for x in m["metrics"].values()),.48,abs_tol=1e-8)

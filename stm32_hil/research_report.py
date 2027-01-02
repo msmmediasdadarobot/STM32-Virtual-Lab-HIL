@@ -5,6 +5,7 @@ import csv
 import json
 from io import StringIO
 from .research_schema import validate_aggregate
+from .research_figures import figure_svg
 
 def table_rows(result):
     validate_aggregate(result)
@@ -35,7 +36,8 @@ def html_report(result):
         icc=result["icc"];kappa=result["kappa"];cvi=result["content_validity"];pilot=result["pilot"]
         ci=" ; ".join(f"{val:.4f}" for val in icc["ci95_bootstrap_clusters"])
         extra=f'<p>Effets exprimés en points, interaction en points par point de prétest.</p><h2>Validité et concordance</h2><p>ICC(A,1) : {fmt(icc["estimate"])} ; IC bootstrap : [{ci}] ; n = {icc["n"]}.</p><p>Kappa : {fmt(kappa.get("estimate"))} · {fmt(kappa["raison"])}</p><p>S-CVI/Ave : {fmt(cvi["s_cvi_ave"])} ; pilote : n = {pilot["n"]} · score moyen {fmt(pilot["mean_score"])}/100.</p>'
-    return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NucleoLab · Recherche</title><style>body{{font:16px system-ui;background:#edf2f5;color:#172d3d;margin:0}}main{{max-width:1000px;margin:auto;padding:30px}}section{{overflow:auto;background:white;padding:24px;margin:18px 0;border-radius:12px}}table{{width:100%;border-collapse:collapse}}td,th{{padding:8px;border-bottom:1px solid #d9e0e4;text-align:left}}.barrow{{display:grid;grid-template-columns: 1fr 2fr 100px;gap:12px;margin:10px 0;align-items:center}}meter{{width:100%;height:25px}}small{{overflow-wrap:anywhere}}</style><main><h1>Recherche scientifique · {"Métrologie" if result["study"]=="metrologie" else "Pédagogie"}</h1><p>{fmt(result["source_kind"])} · {fmt(result["result_kind"])}</p><p>{fmt(note)}</p><section><h2>Résultats agrégés</h2>{table}{extra}</section><section><h2>Comparaison descriptive</h2>{chart}</section><small>SHA-256 : {fmt(result["sha256"])} · {fmt(result["analysis_utc"])}</small></main></html>"""
+    proof = "<p>SHA-256 de la source synthétique de référence : "+fmt(result["synthetic_reference_sha256"])+"</p>" if "synthetic_reference_sha256" in result else ""
+    return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NucleoLab · Recherche</title><style>body{{font:16px system-ui;background:#edf2f5;color:#172d3d;margin:0}}main{{max-width:1000px;margin:auto;padding:30px}}section{{overflow:auto;background:white;padding:24px;margin:18px 0;border-radius:12px}}table{{width:100%;border-collapse:collapse}}td,th{{padding:8px;border-bottom:1px solid #d9e0e4;text-align:left}}.barrow{{display:grid;grid-template-columns: 1fr 2fr 100px;gap:12px;margin:10px 0;align-items:center}}meter{{width:100%;height:25px}}small{{overflow-wrap:anywhere}}</style><main><h1>Recherche scientifique · {"Métrologie" if result["study"]=="metrologie" else "Pédagogie"}</h1><p>{fmt(result["source_kind"])} · {fmt(result["result_kind"])}</p><p>{fmt(note)}</p>{proof}<section><h2>Résultats agrégés</h2>{table}{extra}</section><section><h2>Comparaison descriptive</h2>{chart}</section><small>SHA-256 : {fmt(result["sha256"])} · {fmt(result["analysis_utc"])}</small></main></html>"""
 
 def export_pack(result,destination):
     validate_aggregate(result)
@@ -44,7 +46,7 @@ def export_pack(result,destination):
     headers,rows=table_rows(result)
     w=csv.writer(buf);w.writerow(headers);w.writerows(rows)
     payload={"resultats_agreges.json":json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False),
-             "rapport.html":html_report(result),"tableau.csv":buf.getvalue()}
+             "rapport.html":html_report(result),"tableau.csv":buf.getvalue(),"figure.svg":figure_svg(result)}
     if any((p/name).exists() or (p/name).is_symlink() for name in payload):
         raise FileExistsError("Pack déjà présent : choisir un nouveau dossier")
     created=[]

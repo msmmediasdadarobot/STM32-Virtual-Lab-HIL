@@ -26,6 +26,8 @@ class ResearchDialog(QtWidgets.QDialog):
         self.export_button=QtWidgets.QPushButton("Exporter le pack agrégé");row.addWidget(self.export_button);self.export_button.clicked.connect(self.export)
         self.rubric_button=QtWidgets.QPushButton("Grille scientifique (/100)");row.addWidget(self.rubric_button)
         self.rubric_button.clicked.connect(self.show_rubric)
+        self.studies_button=QtWidgets.QPushButton("Protocoles prospectifs");row.addWidget(self.studies_button)
+        self.studies_button.clicked.connect(self.open_studies)
         self.refresh()
         self.session_timer=QtCore.QTimer(self);self.session_timer.timeout.connect(self.authorized);self.session_timer.start(1500)
         self.finished.connect(self.session_timer.stop)
@@ -47,6 +49,10 @@ class ResearchDialog(QtWidgets.QDialog):
             self.details.setHtml(html_report(self.runs[i])) if 0<=i<len(self.runs) else self.details.setPlainText("Aucune étude importée.")
     def show_rubric(self):
         if self.authorized():self.details.setPlainText("\n\n".join(name+" · "+str(sum(items.values()))+" points\n"+"\n".join(f"  {k} : {v}" for k,v in items.items()) for name,items in RUBRIC.items()))
+    def open_studies(self):
+        if self.authorized():
+            from .research_studies_ui import StudiesDialog
+            StudiesDialog(self.access.auth,self.access.token,self.access.path,self).exec()
     def import_source(self,fn,ext):
         try:
             if not self.authorized():return
@@ -56,6 +62,8 @@ class ResearchDialog(QtWidgets.QDialog):
             if fn is pedagogy:
                 matrix,_=QtWidgets.QFileDialog.getOpenFileName(self,"Matrice kappa agrégée (facultatif : Annuler pour ignorer)","","JSON (*.json)")
                 if matrix:kwargs["kappa_matrix"]=json.loads(Path(matrix).read_text(encoding="utf-8"))
+                ref,_=QtWidgets.QFileDialog.getOpenFileName(self,"Version antérieure attestant la provenance synthétique (facultatif)","","Document (*.docx)")
+                if ref:kwargs["synthetic_reference"]=ref
             elif fn is metrology:
                 choice,ok=QtWidgets.QInputDialog.getItem(self,"Provenance","Statut de la source :",["Mesures historiques déclarées","Données synthétiques de test"],0,False)
                 if not ok:return

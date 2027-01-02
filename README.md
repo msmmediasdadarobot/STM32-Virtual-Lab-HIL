@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.44.1 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.45.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
 
 [Rapport de recette physique 0.31](reports/recette_physique_universelle_031.md) · [Interface protégée TP02](docs/interface_protegee_tp02.md).
 
@@ -169,3 +169,7 @@ python -m stm32_hil.research_web
 Ouvrir l’URL locale temporaire affichée dans le terminal ; ne pas la partager. Le serveur est en lecture seule et n’accepte pas de connexions LAN. L’URL d’amorçage établit une session locale par cookie puis redirige vers une URL sans clé. Le lancement CLI/Web est réservé au propriétaire du poste ; les droits Desktop ne constituent pas une protection contre l’accès direct aux fichiers du système.
 
 [Recette 0.44](docs/recette_recherche_044.md) · [Rapport de qualification](reports/controle_qualite_0.44.md) · [Packs Article 1](research/article_1/README.md) · [Article 2](research/article_2/README.md) · [Matrice](docs/matrice_conformite_scientifique.md) · [Feuille de route](docs/feuille_route_hybride.md).
+
+### Recherche prospective (0.45.0)
+
+Dans Recherche scientifique, ouvrir **Protocoles prospectifs** pour enregistrer avant collecte un protocole local (code, domaine, SHA-256) puis référencer une autorisation. Le registre est distinct des notes officielles ; aucune donnée individuelle ni document source n’est copié. Une empreinte d’autorisation ne certifie pas sa validité. Voir [recette 0.45](docs/recette_recherche_045.md).
