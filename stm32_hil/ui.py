@@ -81,13 +81,17 @@ def panel():
     return f,v
 
 class LabWindow(QtWidgets.QMainWindow):
-    def __init__(self, database_path=None):
+    def __init__(self, database_path=None, auth=None, token=None):
         super().__init__()
         self.setWindowTitle(f"STM32 Virtual Lab HIL · {__version__}")
         self.resize(1280,800)
         self.setMinimumSize(940,650)
         self.setStyleSheet(STYLE)
         self.db_path=Path(database_path) if database_path else Path.home()/".stm32_hil"/"sessions.sqlite3"
+        self.auth=auth;self.token=token
+        self.identity=auth.identity(token) if auth is not None else None
+        self.role=self.identity["role"] if self.identity else "INTERNAL"
+        self.logout_requested=False
         self.catalog=load_catalog()
         self.sim=Simulation(self.catalog["TP06"])
         self.worker=None
@@ -108,7 +112,7 @@ class LabWindow(QtWidgets.QMainWindow):
         header.addWidget(label("STM32 Virtual Lab HIL","brand"))
         header.addWidget(label("NUCLEO-L476RG  •  Atelier expérimental","subtle"))
         line.addLayout(header,1)
-        self.pedagogy_button=QtWidgets.QPushButton("Évaluations")
+        self.pedagogy_button=QtWidgets.QPushButton("Espace enseignant" if self.role=="TEACHER" else "Mon espace")
         self.pedagogy_button.clicked.connect(self.open_pedagogy)
         line.addWidget(self.pedagogy_button)
         self.notebook_button=QtWidgets.QPushButton("Carnet TP")
@@ -126,6 +130,20 @@ class LabWindow(QtWidgets.QMainWindow):
         outer.addLayout(line)
         self.banner=label("SIMULATION — DUT de référence modélisée. Aucun signal physique.","mode",True)
         outer.addWidget(self.banner)
+        if self.identity:
+            account_line=QtWidgets.QHBoxLayout()
+            account=label(("Enseignant" if self.role=="TEACHER" else "Étudiant")+" · "+self.identity["username"],"subtle")
+            account.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+            account_line.addWidget(account);account_line.addStretch()
+            change=QtWidgets.QPushButton("Changer mot de passe");change.clicked.connect(self.change_account_password)
+            logout=QtWidgets.QPushButton("Déconnexion");logout.clicked.connect(self.request_logout)
+            if self.role=="TEACHER":
+                research=QtWidgets.QPushButton("Recherche scientifique")
+                research.clicked.connect(self.open_research)
+                account_line.addWidget(research)
+            account_line.addWidget(change);account_line.addWidget(logout);outer.addLayout(account_line)
+        self.pedagogy_button.setVisible(self.identity is not None)
+        self.notebook_button.setVisible(self.role=="STUDENT")
         split=QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
         self.pages=QtWidgets.QStackedWidget()
         outer.addWidget(self.pages,1)
@@ -215,6 +233,8 @@ class LabWindow(QtWidgets.QMainWindow):
         self.verify=QtWidgets.QPushButton("Tester modèle")
         self.import_capture=QtWidgets.QPushButton("Importer JSON"); self.import_capture.setToolTip("Analyser une capture logique, PWM ou analogique JSON")
         self.demo_assessment=QtWidgets.QPushButton("Démo évaluation")
+        self.import_capture.setVisible(self.role!="STUDENT")
+        self.demo_assessment.setVisible(self.role!="STUDENT")
         self.demo_assessment.setToolTip("Campagnes synthétiques sans carte ni import manuel")
         controls.addStretch()
         controls.addWidget(self.export); controls.addWidget(self.verify); controls.addWidget(self.import_capture)
@@ -396,7 +416,7 @@ class LabWindow(QtWidgets.QMainWindow):
         if hasattr(self,"real_log"): self.real_log.appendPlainText(msg)
 
     def is_real(self):
-        return self.mode.currentIndex()==1
+        return self.role!="STUDENT" and self.mode.currentIndex()==1
 
     def change_profile(self,item,old=None):
         if item is None: return
@@ -435,6 +455,8 @@ class LabWindow(QtWidgets.QMainWindow):
         self.update_controls(); self.redraw()
 
     def change_mode(self):
+        if self.role=="STUDENT" and self.mode.currentIndex()!=0:
+            self.mode.blockSignals(True);self.mode.setCurrentIndex(0);self.mode.blockSignals(False)
         self.clear_notebook_binding()
         self.stop_session()
         self.sim.configure(self.sim.profile)
@@ -459,7 +481,7 @@ class LabWindow(QtWidgets.QMainWindow):
         p=self.sim.profile
         self.status.setText(self.sim.state.value if sim else "Non qualifié · verrouillé")
         self.tp_list.setEnabled(sim and self.sim.state not in (State.ARMED,State.RUNNING))
-        self.notebook_button.setEnabled(sim and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING))
+        self.notebook_button.setEnabled(self.role=="STUDENT" and sim and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING))
         self.detach_notebook.setEnabled(self.notebook_button.isEnabled())
         self.arm.setEnabled(sim and self.sim.state in (State.SAFE,State.CONFIGURED))
         self.start.setEnabled(sim and self.sim.state==State.ARMED)
@@ -492,8 +514,9 @@ class LabWindow(QtWidgets.QMainWindow):
             widget.setVisible(motor);widget.setEnabled(motor)
         self.export.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING) and (not bus or self.sim.bus_result is not None))
         self.verify.setEnabled(sim)
+        self.pedagogy_button.setEnabled(self.identity is not None and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING))
         available=(not sim) and self.worker is None and bool(self.port.currentData())
-        self.mode.setEnabled(self.worker is None)
+        self.mode.setEnabled(self.role!="STUDENT" and self.worker is None)
         self.port.setEnabled(self.worker is None)
         self.connect.setEnabled(available)
         self.refresh.setEnabled(self.worker is None)
@@ -759,6 +782,9 @@ class LabWindow(QtWidgets.QMainWindow):
         path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Exporter capture simulée",filename,"CSV (*.csv)")
         if path:
             try:
+                dbs=(self.db_path,self.db_path.with_name(self.db_path.stem+"-pedagogy.sqlite3"))
+                if Path(path).resolve() in {Path(str(db)+suffix).resolve() for db in dbs for suffix in ("","-wal","-shm","-journal")}:
+                    raise OSError("Export interdit vers une base du laboratoire")
                 if bus: export_bus_csv(path,self.sim.profile.id,self.sim.bus_result)
                 elif motor: export_motor_csv(path,self.sim.motor_history)
                 elif encoder: export_csv(path,self.sim.encoder_snapshot(),"TP06")
@@ -770,6 +796,7 @@ class LabWindow(QtWidgets.QMainWindow):
                 self.add_log(str(exc))
 
     def do_import_capture(self):
+        if self.role=="STUDENT":return
         path,_=QtWidgets.QFileDialog.getOpenFileName(self,"Analyser une capture logique externe","","JSON (*.json)")
         if path:
             try:
@@ -808,6 +835,7 @@ class LabWindow(QtWidgets.QMainWindow):
                 self.add_log(f"Capture refusée : {exc}")
 
     def open_assessment_review(self, result, path=None):
+        if self.role=="STUDENT":return
         if result["profile"] in ("TP06","TP14"):
             from .pwm_review import PWMReview
             review=PWMReview(result,self,source_path=path)
@@ -829,16 +857,18 @@ class LabWindow(QtWidgets.QMainWindow):
         self.detach_notebook.hide()
 
     def open_notebook(self):
-        from .notebook import NotebookStore
-        from .notebook_ui import choose_notebook,NotebookDialog
+        from .access import NotebookAccess
+        from .auth_ui import StudentDialog
+        from .notebook_ui import NotebookDialog
         import sqlite3
-        if self.is_real() or self.worker is not None or self.sim.state in (State.ARMED,State.RUNNING):return
+        if self.role!="STUDENT" or self.is_real() or self.worker is not None or self.sim.state in (State.ARMED,State.RUNNING):return
         try:
             path=self.db_path.with_name(self.db_path.stem+"-pedagogy.sqlite3")
-            store=NotebookStore(path)
+            store=NotebookAccess(path,self.auth,self.token)
             if self.notebook_binding:
                 row=store.get(self.notebook_binding[1]["id"])
-            else:row=choose_notebook(self,store)
+            else:
+                chooser=StudentDialog(store,self);chooser.exec();row=chooser.row;chooser.deleteLater()
             if row is None:return
             dialog=NotebookDialog(store,row,self,allow_instruments=True,protected=(self.db_path,))
             dialog.exec();profile=dialog.instrument_profile;row=dialog.row;dialog.deleteLater()
@@ -855,18 +885,27 @@ class LabWindow(QtWidgets.QMainWindow):
         except (OSError,sqlite3.Error,ValueError) as exc:
             QtWidgets.QMessageBox.warning(self,"Carnet TP",str(exc))
 
+    def open_research(self):
+        if self.role!="TEACHER":return
+        from .research_ui import ResearchDialog
+        try:ResearchDialog(self.auth,self.token,self.db_path,self).exec()
+        except Exception as exc:QtWidgets.QMessageBox.warning(self,"Recherche",str(exc))
+
     def open_pedagogy(self):
+        if self.role=="STUDENT":
+            self.open_notebook();return
+        if self.role!="TEACHER":return
         from .pedagogy_ui import PedagogyDialog
         import sqlite3
         try:
             path=self.db_path.with_name(self.db_path.stem+"-pedagogy.sqlite3")
-            dialog=PedagogyDialog(path,self)
+            dialog=PedagogyDialog(path,self,auth=self.auth,token=self.token)
             dialog.exec();dialog.deleteLater()
         except (OSError,sqlite3.Error,ValueError) as exc:
             QtWidgets.QMessageBox.warning(self,"Registre pédagogique",str(exc))
 
     def do_demo_assessment(self):
-        if self.is_real():return
+        if self.role=="STUDENT" or self.is_real():return
         from .assessment_demo import PROFILES,evaluate_demo
         options=[f"{p} — {label}" for p in PROFILES for label in ("nominal","défaut")]
         selected,ok=QtWidgets.QInputDialog.getItem(self,"Démonstration synthétique","Campagne (aucune carte)",options,0,False)
@@ -887,7 +926,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.update_controls()
 
     def refresh_ports(self):
-        if self.worker is not None:
+        if self.role=="STUDENT" or self.worker is not None:
             return
         previous=self.port.currentData()
         self.port.blockSignals(True)
@@ -971,19 +1010,49 @@ class LabWindow(QtWidgets.QMainWindow):
         if worker: worker.deleteLater()
         self.update_controls()
 
+    def request_logout(self):
+        self.logout_requested=True
+        self.close()
+
+    def change_account_password(self):
+        if self.worker is not None or self.sim.state in (State.ARMED,State.RUNNING):
+            QtWidgets.QMessageBox.information(self,"Compte","Arrêter l’expérience avant de changer le mot de passe.");return
+        from .auth_ui import change_password_dialog
+        if change_password_dialog(self.auth,self.token,self):self.request_logout()
+
     def closeEvent(self,event):
         if self.worker is not None and self.worker.isRunning():
             self.worker.wait(3000)
             if self.worker.isRunning():
                 self.add_log("Diagnostic en cours : fermeture différée.")
-                event.ignore(); return
+                self.logout_requested=False;event.ignore(); return
         self.stop_session()
         event.accept()
 
 def main():
     app=QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
-    win=LabWindow(); win.show()
-    return app.exec()
+    from .auth import AuthStore
+    from .auth_ui import login_dialog,change_password_dialog
+    import sqlite3
+    app.setStyleSheet(STYLE)
+    path=Path.home()/".stm32_hil"/"sessions.sqlite3"
+    try:
+        auth=AuthStore(path.with_name(path.stem+"-pedagogy.sqlite3"))
+        while True:
+            token=login_dialog(auth)
+            if token is None:return 0
+            try:
+                if auth.identity(token,allow_change=True)["must_change"]:
+                    change_password_dialog(auth,token)
+                    continue
+                win=LabWindow(path,auth,token);win.show()
+                code=app.exec();restart=win.logout_requested
+                win.deleteLater();app.processEvents()
+                if not restart:return code
+            finally:auth.logout(token)
+    except (OSError,sqlite3.Error,ValueError) as exc:
+        QtWidgets.QMessageBox.critical(None,"Authentification",str(exc))
+        return 1
 
 if __name__ == "__main__":
     raise SystemExit(main())

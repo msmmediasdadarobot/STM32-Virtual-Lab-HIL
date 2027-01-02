@@ -1,0 +1,195 @@
+"""Offline scientific analysis: source provenance, independent calculations, aggregate-only results."""
+from pathlib import Path
+from hashlib import sha256
+from datetime import datetime, timezone
+import json
+import sqlite3
+import numpy as np
+from scipy.stats import t
+
+RUBRIC = {
+ "Câblage et sécurité": {"Brochage":5,"Tensions et masse":5,"Qualité et sécurité":5},
+ "Configuration et code":{"Périphériques":8,"Programme":8,"Justification":4},
+ "Fonctionnement mesuré":{"Fonctionnalités":10,"Valeurs et tolérances":10,"Preuves":5},
+ "Diagnostic":{"Hypothèses":5,"Tests":5,"Localisation":5,"Correction":5,"Retest":5},
+ "Interprétation et transfert":{"Mesures":5,"Justification scientifique":5,"Adaptation":5},
+}
+METRO_SHEETS = {"Frequence":"Hz","Rapport_cyclique":"points de %","Tension_DC":"V","Amplitude":"Vpp","Periode":"µs","Impulsion":"µs"}
+
+def source(path):
+    return {"sha256":sha256(Path(path).read_bytes()).hexdigest(),
+            "analysis_utc":datetime.now(timezone.utc).isoformat(),
+            "result_kind":"reproduced_calculation"}
+
+def numeric(value):
+    result=float(value)
+    if not np.isfinite(result): raise ValueError("Valeur non finie")
+    return result
+
+def score(value,maximum=100):
+    value=numeric(value)
+    if not 0<=value<=maximum: raise ValueError("Score hors barème")
+    return value
+
+def diagnostic_level(value):
+    value=score(value,25)
+    if value!=int(value): raise ValueError("Niveau diagnostic : score entier requis")
+    return sum(value>=x for x in (7,13,20))
+
+def arbitration(a,b,level_a,level_b,*,consensus=None,third=None):
+    a,b=score(a),score(b)
+    if any(x not in range(4) for x in (level_a,level_b)): raise ValueError("Niveau invalide")
+    gap=abs(a-b)
+    if gap>10 or abs(level_a-level_b)>=2:
+        return {"rule":"third","score":None if third is None else float(np.median([a,b,score(third)]))}
+    if gap>5:
+        return {"rule":"consensus","score":None if consensus is None else score(consensus)}
+    return {"rule":"mean","score":(a+b)/2}
+
+def icc_absolute(pairs):
+    a=np.asarray(pairs,dtype=float)
+    if a.ndim!=2 or min(a.shape)<2 or not np.isfinite(a).all(): raise ValueError("Matrice ICC invalide")
+    n,k=a.shape
+    grand=a.mean()
+    msr=k*np.sum((a.mean(1)-grand)**2)/(n-1)
+    msc=n*np.sum((a.mean(0)-grand)**2)/(k-1)
+    mse=np.sum((a-a.mean(1)[:,None]-a.mean(0)[None,:]+grand)**2)/((n-1)*(k-1))
+    den=msr+(k-1)*mse+k*(msc-mse)/n
+    return None if den==0 else float((msr-mse)/den)
+
+def weighted_kappa(matrix):
+    m=np.asarray(matrix,dtype=float)
+    if m.shape!=(4,4) or (m<0).any() or not np.isfinite(m).all() or m.sum()==0: raise ValueError("Matrice kappa invalide")
+    p=m/m.sum()
+    w=1-np.abs(np.arange(4)[:,None]-np.arange(4)[None,:])/3
+    po=(p*w).sum()
+    pe=(np.outer(p.sum(1),p.sum(0))*w).sum()
+    return None if np.isclose(pe,1) else float((po-pe)/(1-pe))
+
+def ancova(y,pre,group,clusters,interaction=False):
+    y,pre,group=np.asarray(y,float),np.asarray(pre,float),np.asarray(group,float)
+    columns=[np.ones(len(y)),group,pre-50]
+    if interaction: columns.append(group*(pre-50))
+    x=np.column_stack(columns)
+    n,k=x.shape
+    if np.linalg.matrix_rank(x)!=k: raise ValueError("Modèle non identifiable")
+    labels=np.unique(clusters); g=len(labels)
+    if g<2 or n<=k: raise ValueError("Effectif insuffisant")
+    inv=np.linalg.inv(x.T@x); beta=inv@x.T@y; residual=y-x@beta
+    meat=np.zeros((k,k))
+    for label in labels:
+        mask=np.asarray(clusters)==label
+        z=x[mask].T@residual[mask]; meat+=np.outer(z,z)
+    cov=inv@meat@inv*(g/(g-1))*((n-1)/(n-k))
+    i=3 if interaction else 1
+    se=float(np.sqrt(max(0,cov[i,i]))); b=float(beta[i]); df=g-1
+    if se==0: raise ValueError("Erreur standard nulle")
+    crit=t.ppf(.975,df)
+    return {"effect":b,"se":se,"ci95":[b-crit*se,b+crit*se],"p":float(2*t.sf(abs(b/se),df)),
+            "n":n,"clusters":g,"df":df,"method":"OLS, cluster CR1 by binôme, Student G-1"}
+
+def _tables(path):
+    from docx import Document
+    return [[[c.text.strip() for c in row.cells] for row in table.rows] for table in Document(path).tables]
+
+def pedagogy(path,kappa_matrix=None):
+    tables=_tables(path)
+    # Fixed, validated headers rather than silently accepting a differently formatted document.
+    header=["ID","Bin.","Pré","Câb.","Code","Fonct.","Diag.","Trans.","Post","Rét.","Min","Succ.","Aides","Err.","Gain","Arb."]
+    annex=[table for table in tables if table[0]==header]
+    if len(annex)!=2: raise ValueError("Deux annexes individuelles attendues")
+    rows=[r for table in annex for r in table[1:]]
+    ids=[r[0] for r in rows]; clusters=[r[1] for r in rows]
+    if len(rows)!=60 or len(set(ids))!=60 or any(i[:1] not in ("C","H") or c[:1]!=i[:1] for i,c in zip(ids,clusters)):
+        raise ValueError("Identifiants, groupes ou effectif inattendus")
+    a=np.array([[numeric(v) for v in r[2:]] for r in rows])
+    group=np.array([i.startswith("H") for i in ids],int)
+    if group.sum()!=30 or len(set(clusters))!=30 or any(clusters.count(c)!=2 for c in set(clusters)): raise ValueError("Structure des binômes inattendue")
+    bounds=[100,15,20,25,25,15,100,100,60,1]
+    if any(np.any((a[:,j]<0)|(a[:,j]>bound)) for j,bound in enumerate(bounds)) or (a[:,10:12]<0).any() or ((a[:,13]<0)|(a[:,13]>100)).any(): raise ValueError("Données hors domaine")
+    if not np.allclose(a[:,1:6].sum(1),a[:,6]) or not np.allclose(a[:,6]-a[:,0],a[:,12]): raise ValueError("Incohérence des scores ou gains")
+    if not np.isin(a[:,9],[0,1]).all() or not np.all(a[a[:,9]==0,8]==60): raise ValueError("Censure incohérente")
+    double=next((table for table in tables if table[0]==["Étudiant","Correcteur A","Correcteur B","Écart absolu"]),None)
+    if double is None: raise ValueError("Double correction absente")
+    pairs=[]; pair_clusters=[]
+    for r in double[1:]:
+        j=ids.index(r[0]); v,w=score(r[1]),score(r[2])
+        if v!=a[j,6] or abs(v-w)!=numeric(r[3]): raise ValueError("Incohérence double correction")
+        pairs.append([v,w]); pair_clusters.append(clusters[j])
+    if len(pairs)!=18 or len(set(r[0] for r in double[1:]))!=18: raise ValueError("18 doubles corrections attendues")
+    pairs=np.asarray(pairs)
+    rng=np.random.default_rng(4762026)
+    keys=np.unique(pair_clusters); boot=[]
+    for _ in range(5000):
+        idx=np.concatenate([np.flatnonzero(np.asarray(pair_clusters)==c) for c in rng.choice(keys,len(keys),replace=True)])
+        if len(idx)<2: continue
+        v=icc_absolute(pairs[idx])
+        if v is not None:boot.append(v)
+    summary={}
+    for g,name in [(0,"conventionnel"),(1,"hil")]:
+        z=a[group==g]
+        summary[name]={"n":len(z),"pre_mean":float(z[:,0].mean()),"post_mean":float(z[:,6].mean()),"retention_mean":float(z[:,7].mean()),
+          "pre_sd":float(z[:,0].std(ddof=1)),"post_sd":float(z[:,6].std(ddof=1)),"retention_sd":float(z[:,7].std(ddof=1)),
+          "gain_mean":float(z[:,12].mean()),"time_mean":float(z[:,8].mean()),"successes":int(z[:,9].sum()),
+          "aids_mean":float(z[:,10].mean()),"errors_mean":float(z[:,11].mean()),"competence_means":z[:,1:6].mean(0).tolist()}
+    kappa={"statut":"non_reproduit","raison":"Scores diagnostic individuels de B absents ; matrice agrégée de la figure 8 disponible séparément."}
+    if kappa_matrix is not None:
+        m=np.asarray(kappa_matrix)
+        levels=[diagnostic_level(a[ids.index(r[0]),4]) for r in double[1:]]
+        if m.shape!=(4,4) or not np.equal(m,np.floor(m)).all() or not np.array_equal(m.sum(1),np.bincount(levels,minlength=4)):
+            raise ValueError("Matrice kappa incompatible avec marges A")
+        kappa={"statut":"recalcule_sur_matrice_agregee_transcrite","estimate":weighted_kappa(m),"matrix":m.tolist(),"exact_agreement":float(np.trace(m)/m.sum()),"ci95":None,"raison":"Scores B individuels absents ; bootstrap par binômes non reproductible."}
+    expert=next(t for t in tables if t[0]==["Dimension","Expert 1","Expert 2","Expert 3","I-CVI"])
+    cvi=[sum(numeric(v)>=3 for v in row[1:4])/3 for row in expert[1:]]
+    pilot=next(t for t in tables if t[0]==["Étudiant","Note /100","Temps (min)","Tâche réussie","Consignes claires"])
+    pilot_rows=pilot[1:]
+    return {**source(path),"study":"pedagogie","source_kind":"synthetic_test","source_note":"Le document qualifie explicitement les données de générées/fictives. Ne démontre pas un effet réel.",
+            "historical_version":None,"groups":summary,"post":ancova(a[:,6],a[:,0],group,clusters),
+            "retention":ancova(a[:,7],a[:,0],group,clusters),"arbitrated":ancova(a[:,13],a[:,0],group,clusters),
+            "interaction":ancova(a[:,6],a[:,0],group,clusters,True),
+            "icc":{"estimate":icc_absolute(pairs),"ci95_bootstrap_clusters":np.quantile(boot,[.025,.975]).tolist(),"seed":4762026,"valid_replicates":len(boot),"n":len(pairs)},
+            "kappa":kappa,"content_validity":{"i_cvi":cvi,"s_cvi_ave":float(np.mean(cvi))},
+            "pilot":{"n":len(pilot_rows),"mean_score":float(np.mean([numeric(r[1]) for r in pilot_rows])),"mean_time":float(np.mean([numeric(r[2]) for r in pilot_rows])),"successes":sum(r[3]=="Oui" for r in pilot_rows),"clear":sum(r[4]=="Oui" for r in pilot_rows)},
+            "arbitration_source":"Annexe Arb. ; pas de reconstitution des notes B par dimension."}
+
+def metrology(path):
+    from openpyxl import load_workbook
+    w=load_workbook(path,read_only=True,data_only=True)
+    try:
+        threshold=.005
+        # Find threshold by label rather than relying on column positions.
+        for row in w["Campagne"].values:
+            if str(row[0]).startswith("Seuil indicatif"): threshold=numeric(row[1])
+        metrics={}
+        for sheet,unit in METRO_SHEETS.items():
+            references=[]; measured=[]; unc=[]; incomplete=0; no_instrument=0; no_proof=0
+            for row in w[sheet].iter_rows(min_row=5,values_only=True):
+                if row[2] is None and row[3] is None: continue
+                if row[2] is None or row[3] is None: incomplete+=1; continue
+                references.append(numeric(row[2])); measured.append(numeric(row[3]))
+                unc.append(None if row[7] is None else numeric(row[7]))
+                no_instrument+=not bool(row[8]); no_proof+=not bool(row[9])
+            ref=np.asarray(references,float); err=np.asarray(measured,float)-ref
+            rel=np.abs(err[ref!=0]/ref[ref!=0])
+            metrics[sheet]={"unit":unit,"n":len(ref),"bias":float(err.mean()) if len(err) else None,
+                "rmse":float(np.sqrt(np.mean(err**2))) if len(err) else None,
+                "max_relative_percent":float(rel.max()*100) if len(rel) else None,
+                "relative_n":len(rel),"n_above_threshold":int(np.count_nonzero(rel>threshold)),
+                "incomplete":incomplete,"missing_instrument":no_instrument,"missing_proof":no_proof,
+                "reported_uncertainty_n":sum(x is not None for x in unc)}
+        return {**source(path),"study":"metrologie","source_kind":"historical_reported_measurements","historical_version":None,
+                "threshold_percent":threshold*100,"metrics":metrics,"conformity":"INDETERMINATE",
+                "note":"Écart relatif observé seulement ; traçabilité, étalonnage et incertitude combinée non établis."}
+    finally:w.close()
+
+def register(path,result):
+    """Persist only validated, generated aggregate output, not individual scores."""
+    if result.get("study") not in ("pedagogie","metrologie"): raise ValueError("Type d'étude inconnu")
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS research_runs (id INTEGER PRIMARY KEY, study TEXT, source_hash TEXT, result TEXT NOT NULL)")
+        db.execute("INSERT INTO research_runs(study,source_hash,result) VALUES (?,?,?)",(result["study"],result["sha256"],json.dumps(result,ensure_ascii=False,allow_nan=False)))
+
+def list_runs(path):
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS research_runs (id INTEGER PRIMARY KEY, study TEXT, source_hash TEXT, result TEXT NOT NULL)")
+        return [json.loads(r[0]) for r in db.execute("SELECT result FROM research_runs ORDER BY id DESC")]

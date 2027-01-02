@@ -9,3 +9,8 @@ dist/
 captures/
 .DS_Store
 firmware/HIL_L476RG/host-test
+
+# Données de recherche locales (ne jamais versionner les sources individuelles)
+research_private/
+article1_results/
+article2_results/
