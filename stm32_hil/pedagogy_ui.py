@@ -27,13 +27,30 @@ def fill(w,rows):
 def button(layout,label,callback):
     b=QtWidgets.QPushButton(label);b.clicked.connect(callback);layout.addWidget(b);return b
 
-def form_dialog(parent,title,fields):
-    d=QtWidgets.QDialog(parent);d.setWindowTitle(title)
+def form_dialog(parent,title,fields,save):
+    """Commit while the input widgets are still owned by a live dialog."""
+    d=QtWidgets.QDialog(parent);d.setWindowTitle(title);d.setMinimumWidth(440)
     layout=QtWidgets.QVBoxLayout(d);form=QtWidgets.QFormLayout();layout.addLayout(form)
     for label,w in fields:form.addRow(label,w)
-    buttons=QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Ok|QtWidgets.QDialogButtonBox.StandardButton.Cancel)
-    buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);layout.addWidget(buttons)
-    return d.exec()==QtWidgets.QDialog.DialogCode.Accepted
+    feedback=QtWidgets.QLabel("");feedback.setWordWrap(True)
+    feedback.setStyleSheet("color:#ff8585");layout.addWidget(feedback)
+    buttons=QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Save|QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+    buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Save).setText("Enregistrer")
+    buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText("Annuler")
+    layout.addWidget(buttons)
+    result=[None]
+    def submit():
+        try:
+            result[0]=save()
+        except (ValueError,sqlite3.Error,OSError) as exc:
+            # Retain the typed values on validation or database errors.
+            feedback.setText(str(exc))
+            return
+        d.accept()
+    buttons.accepted.connect(submit);buttons.rejected.connect(d.reject)
+    accepted=d.exec()==QtWidgets.QDialog.DialogCode.Accepted
+    # Only Python values leave the dialog, never child-widget access.
+    return accepted,result[0]
 
 def combo(items):
     c=QtWidgets.QComboBox();c.addItems(items);return c
@@ -120,27 +137,40 @@ class PedagogyDialog(QtWidgets.QDialog):
         if i<0 or i>=len(self.rows):raise ValueError("Sélectionner une tentative")
         return self.rows[i]
 
+    def select_id(self,table,value):
+        for i in range(table.rowCount()):
+            if table.item(i,0).text()==str(value):
+                table.selectRow(i);table.scrollToItem(table.item(i,0));break
+
     def add_student(self):
         code,name,group,promotion=[QtWidgets.QLineEdit() for _ in range(4)]
-        if form_dialog(self,"Nouvel étudiant",list(zip(("Identifiant","Nom complet","Groupe","Promotion"),(code,name,group,promotion)))):
-            try:self.register.add_student(code.text(),name.text(),group.text(),promotion.text());self.refresh()
-            except (ValueError,sqlite3.Error) as exc:self.error(exc)
+        code.setPlaceholderText("E001");name.setPlaceholderText("Nom et prénom")
+        group.setPlaceholderText("G1");promotion.setPlaceholderText("2026-2027")
+        saved,sid=form_dialog(self,"Nouvel étudiant",list(zip(("Identifiant","Nom complet","Groupe","Promotion"),(code,name,group,promotion))),
+            lambda:self.register.add_student(code.text(),name.text(),group.text(),promotion.text()))
+        if saved:
+            self.refresh();self.select_id(self.roster,sid)
+            self.feedback.setText("Étudiant ajouté avec succès.")
 
     def edit_student(self):
         i=self.roster.currentRow()
         if i<0:return self.error(ValueError("Sélectionner un étudiant"))
         sid=int(self.roster.item(i,0).text())
         name,group,promotion=[QtWidgets.QLineEdit(self.roster.item(i,j).text()) for j in (2,3,4)]
-        if form_dialog(self,"Modifier étudiant",[("Nom",name),("Groupe",group),("Promotion",promotion)]):
-            try:self.register.edit_student(sid,name.text(),group.text(),promotion.text());self.refresh()
-            except (ValueError,sqlite3.Error) as exc:self.error(exc)
+        saved,_=form_dialog(self,"Modifier étudiant",[("Nom",name),("Groupe",group),("Promotion",promotion)],
+            lambda:self.register.edit_student(sid,name.text(),group.text(),promotion.text()))
+        if saved:
+            self.refresh();self.select_id(self.roster,sid)
+            self.feedback.setText("Étudiant modifié avec succès.")
 
     def add_session(self):
         label=QtWidgets.QLineEdit();profile=combo(PROFILES);group=combo(sorted({s["group_name"] for s in self.register.students()}));group.setEditable(True)
         pass_grade=points(20);fail_grade=points(0)
-        if form_dialog(self,"Nouvelle session",[("Intitulé",label),("TP",profile),("Groupe",group),("PASS /20",pass_grade),("FAIL /20",fail_grade)]):
-            try:self.register.add_session(label.text(),profile.currentText(),group.currentText(),pass_grade.value(),fail_grade.value());self.refresh()
-            except (ValueError,sqlite3.Error) as exc:self.error(exc)
+        saved,tid=form_dialog(self,"Nouvelle session",[("Intitulé",label),("TP",profile),("Groupe",group),("PASS /20",pass_grade),("FAIL /20",fail_grade)],
+            lambda:self.register.add_session(label.text(),profile.currentText(),group.currentText(),pass_grade.value(),fail_grade.value()))
+        if saved:
+            self.refresh();self.select_id(self.sessions,tid)
+            self.feedback.setText("Session créée avec succès.")
 
     def import_json(self):
         s=self.student_filter.currentData();t=self.session_filter.currentData()
@@ -173,11 +203,13 @@ class PedagogyDialog(QtWidgets.QDialog):
             warning=QtWidgets.QLabel("Je confirme avoir vérifié l'identité, la provenance et le travail. Cette revue est locale et déclarative.")
             warning.setWordWrap(True)
             confirmed=QtWidgets.QCheckBox("Revue effectuée")
-            if form_dialog(self,"Revue pédagogique",[(f"Proposition : {suggested:g}/20",warning),("Enseignant",reviewer),
-                   ("Justification",note),("Décision",action),("Note /20",grade),("",confirmed)]):
+            def save():
                 if not confirmed.isChecked():raise ValueError("Confirmation de la revue requise")
                 self.register.review(r["id"],reviewer.text(),note.text(),grade.value() if action.currentIndex()==0 else None)
-                self.refresh_results();self.feedback.setText("Revue enregistrée.")
+            saved,_=form_dialog(self,"Revue pédagogique",[(f"Proposition : {suggested:g}/20",warning),("Enseignant",reviewer),
+                   ("Justification",note),("Décision",action),("Note /20",grade),("",confirmed)],save)
+            if saved:
+                self.refresh_results();self.select_id(self.results,r["id"]);self.feedback.setText("Revue enregistrée.")
         except (ValueError,sqlite3.Error) as exc:self.error(exc)
 
     def original(self):

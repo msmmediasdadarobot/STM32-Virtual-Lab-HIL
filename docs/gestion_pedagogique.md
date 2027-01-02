@@ -4,7 +4,7 @@ Dans l'en-tête de l'application, ouvrir **Évaluations**. Le registre utilise u
 
 ## Procédure
 
-1. Onglet **Étudiants** : ajouter l'identifiant unique, le nom, le groupe et la promotion ; sélectionner une ligne pour modifier le nom ou l'affectation.
+1. Onglet **Étudiants** : cliquer sur **Ajouter étudiant**, renseigner l'identifiant unique, le nom, le groupe et la promotion puis cliquer sur **Enregistrer**. La ligne apparaît et est sélectionnée automatiquement. En cas d'erreur, le formulaire conserve les valeurs et affiche le motif. Sélectionner une ligne pour modifier le nom ou l'affectation.
 2. Onglet **Sessions** : créer une séance avec son intitulé, TP01–TP16, groupe et barème numérique. Par défaut PASS = 20, FAIL = 0 ; les deux valeurs sont configurables de 0 à 20, FAIL ≤ PASS. Une nouvelle session porte un nouveau barème.
 3. Onglet **Tableau de bord** : sélectionner un étudiant et une session du même groupe, puis **Importer JSON**. Sélectionner une capture compatible ou un résultat JSON exporté par le laboratoire.
 4. Consulter la tentative, le rapport et les revues. Le bouton **Exporter original** conserve à l'identique le fichier importé.
