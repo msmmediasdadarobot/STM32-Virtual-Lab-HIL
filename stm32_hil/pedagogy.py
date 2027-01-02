@@ -122,6 +122,59 @@ class Register:
             if not db.execute("UPDATE students SET name=?,group_name=?,promotion=? WHERE id=?",(*values,student_id)).rowcount:
                 raise ValueError("Étudiant inconnu")
 
+    def import_students(self,rows):
+        """Atomic insertion; no overwrite, including archived codes."""
+        if not rows:raise ValueError("Aucun étudiant à importer")
+        codes=set();values=[]
+        for index,row in enumerate(rows,2):
+            try:
+                if len(row)!=4:raise ValueError("Quatre champs requis")
+                entry=tuple(clean(x,label) for x,label in zip(row,("Code","Nom","Groupe","Promotion")))
+                if entry[0] in codes:raise ValueError("Code dupliqué dans le fichier")
+                codes.add(entry[0]);values.append(entry)
+            except ValueError as exc:raise ValueError(f"Ligne {index} : {exc}") from exc
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing={r[0] for r in db.execute("SELECT code FROM students")}
+            conflicts=sorted(codes & existing)
+            if conflicts:raise ValueError("Codes déjà présents (actifs ou archivés) : "+", ".join(conflicts[:10]))
+            db.executemany("INSERT INTO students(code,name,group_name,promotion) VALUES(?,?,?,?)",values)
+        return len(values)
+
+    def set_student_active(self,student_id,active):
+        if type(active) is not bool:raise ValueError("État invalide")
+        with self.db() as db:
+            if not db.execute("UPDATE students SET active=? WHERE id=?",(int(active),student_id)).rowcount:
+                raise ValueError("Étudiant inconnu")
+
+    def delete_student(self,student_id):
+        """Only unused records may be deleted; history is never cascaded."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM attempts WHERE student_id=? LIMIT 1",(student_id,)).fetchone():
+                raise ValueError("Historique existant : archiver cet étudiant au lieu de le supprimer")
+            if not db.execute("DELETE FROM students WHERE id=?",(student_id,)).rowcount:
+                raise ValueError("Étudiant inconnu")
+
+    def progress(self,students=None):
+        """Latest external observation per student/TP, independent of demo results."""
+        students=self.students() if students is None else students
+        latest={}
+        for r in self.attempts():
+            if r["source"]=="EXTERNAL_UNVERIFIED":
+                latest.setdefault((r["student_id"],r["profile"]),r)
+        result=[]
+        for student in students:
+            cells={}
+            for tp in PROFILES:
+                row=latest.get((student["id"],tp))
+                cells[tp]=None if row is None else dict(status=row["status"],grade=row["grade"],
+                    session=row["label"],attempt_id=row["id"])
+            grades=[r["grade"] for r in cells.values() if r is not None and r["grade"] is not None]
+            result.append(dict(student=student,cells=cells,observed=sum(r is not None for r in cells.values()),
+                reviewed=len(grades),average=sum(grades)/len(grades) if grades else None))
+        return result
+
     def add_session(self,label,profile,group,pass_points=20,fail_points=0):
         label=clean(label,"Intitulé");group=clean(group,"Groupe")
         if profile not in PROFILES or not number(pass_points) or not number(fail_points) or fail_points>pass_points:

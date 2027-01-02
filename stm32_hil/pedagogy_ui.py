@@ -5,6 +5,8 @@ import sqlite3
 from pathlib import Path
 from PySide6 import QtCore,QtGui,QtWidgets,QtPrintSupport
 from .pedagogy import Register,PROFILES,export_csv
+from .roster import read_roster,write_template,filtered_students,export_progress
+from .lab_sheets import sheet
 
 def grid(headers):
     w=QtWidgets.QTableWidget(0,len(headers))
@@ -90,16 +92,43 @@ class PedagogyDialog(QtWidgets.QDialog):
         layout.addLayout(actions)
         tabs.addTab(dashboard,"Tableau de bord")
         roster=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(roster)
-        self.roster=grid(["ID","Code","Nom","Groupe","Promotion"]);l.addWidget(self.roster,1)
+        filters=QtWidgets.QHBoxLayout()
+        self.roster_search=QtWidgets.QLineEdit();self.roster_search.setPlaceholderText("Rechercher code ou nom")
+        self.roster_group=QtWidgets.QComboBox();self.roster_promotion=QtWidgets.QComboBox()
+        self.roster_state=QtWidgets.QComboBox()
+        for label,value in (("Actifs",True),("Archivés",False),("Tous",None)):self.roster_state.addItem(label,value)
+        filters.addWidget(self.roster_search,2);filters.addWidget(QtWidgets.QLabel("Groupe"));filters.addWidget(self.roster_group,1)
+        filters.addWidget(QtWidgets.QLabel("Promotion"));filters.addWidget(self.roster_promotion,1);filters.addWidget(self.roster_state)
+        l.addLayout(filters)
+        self.roster=grid(["ID","Code","Nom","Groupe","Promotion","État"]);l.addWidget(self.roster,1)
         line=QtWidgets.QHBoxLayout();button(line,"Ajouter étudiant",self.add_student);button(line,"Modifier étudiant",self.edit_student);l.addLayout(line)
+        line=QtWidgets.QHBoxLayout()
+        button(line,"Importer CSV / Excel",self.import_roster);button(line,"Modèle CSV",self.roster_template)
+        button(line,"Archiver / réactiver",self.toggle_student);button(line,"Supprimer (sans historique)",self.delete_student)
+        l.addLayout(line)
+        self.roster_count=QtWidgets.QLabel();l.addWidget(self.roster_count)
         tabs.addTab(roster,"Étudiants")
         sessions=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(sessions)
         self.sessions=grid(["ID","Intitulé","TP","Groupe","PASS /20","FAIL /20","Création UTC"]);l.addWidget(self.sessions,1)
         line=QtWidgets.QHBoxLayout();button(line,"Créer session",self.add_session);l.addLayout(line)
         tabs.addTab(sessions,"Sessions")
+        progress=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(progress)
+        info=QtWidgets.QLabel("Dernière tentative externe par TP · filtres de l’onglet Étudiants · aucune démonstration comptée. Moyenne descriptive des notes validées, non officielle.")
+        info.setWordWrap(True);l.addWidget(info)
+        self.progress_table=grid(["Code","Nom",*PROFILES,"TP observés /16","TP notés /16","Moy. /20"])
+        l.addWidget(self.progress_table,1)
+        button(l,"Exporter le relevé CSV",self.progress_csv)
+        tabs.addTab(progress,"Suivi des TP")
+        sheets=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(sheets)
+        self.sheet_select=combo(PROFILES);l.addWidget(self.sheet_select)
+        self.sheet_view=QtWidgets.QTextBrowser();l.addWidget(self.sheet_view,1)
+        self.sheet_select.currentIndexChanged.connect(self.show_sheet);self.show_sheet()
+        tabs.addTab(sheets,"Fiches TP")
         self.feedback=QtWidgets.QLabel();self.feedback.setWordWrap(True);outer.addWidget(self.feedback)
         self.student_filter.currentIndexChanged.connect(self.refresh_results)
         self.session_filter.currentIndexChanged.connect(self.refresh_results)
+        self.roster_search.textChanged.connect(self.refresh_roster)
+        for c in (self.roster_group,self.roster_promotion,self.roster_state):c.currentIndexChanged.connect(self.refresh_roster)
         self.refresh()
 
     def error(self,exc):
@@ -108,14 +137,123 @@ class PedagogyDialog(QtWidgets.QDialog):
 
     def refresh(self):
         students=self.register.students();sessions=self.register.sessions()
-        fill(self.roster,[[r[k] for k in ("id","code","name","group_name","promotion")] for r in students])
+        for c,key in ((self.roster_group,"group_name"),(self.roster_promotion,"promotion")):
+            old=c.currentData();c.blockSignals(True);c.clear();c.addItem("Tous",None)
+            for value in sorted({r[key] for r in students}):c.addItem(value,value)
+            c.setCurrentIndex(max(0,c.findData(old)));c.blockSignals(False)
+        self.refresh_roster()
         fill(self.sessions,[[r[k] for k in ("id","label","profile","group_name","pass_points","fail_points","created_utc")] for r in sessions])
-        for c,rows,text in ((self.student_filter,students,lambda r:f"{r['code']} · {r['name']} ({r['group_name']})"),
+        for c,rows,text in ((self.student_filter,students,lambda r:f"{r['code']} · {r['name']} ({r['group_name']})"+(" [archivé]" if not r["active"] else "")),
                             (self.session_filter,sessions,lambda r:f"{r['profile']} · {r['label']} ({r['group_name']})")):
             old=c.currentData();c.blockSignals(True);c.clear();c.addItem("Tous",None)
             for r in rows:c.addItem(text(r),r["id"])
             c.setCurrentIndex(max(0,c.findData(old)));c.blockSignals(False)
         self.refresh_results()
+
+    def filtered(self):
+        return filtered_students(self.register.students(),self.roster_search.text(),self.roster_group.currentData(),
+                                 self.roster_promotion.currentData(),self.roster_state.currentData())
+
+    def refresh_roster(self,*_):
+        students=self.filtered()
+        fill(self.roster,[[r[k] for k in ("id","code","name","group_name","promotion")]+
+                         ["Actif" if r["active"] else "Archivé"] for r in students])
+        self.roster_count.setText(f"{len(students)} étudiant(s) affiché(s)")
+        self.refresh_progress(students)
+
+    def refresh_progress(self,students=None):
+        self.progress_rows=self.register.progress(self.filtered() if students is None else students)
+        rows=[]
+        for r in self.progress_rows:
+            cells=[]
+            for tp in PROFILES:
+                c=r["cells"][tp]
+                cells.append("—" if c is None else c["status"]+(" · "+f"{c['grade']:g}/20" if c["grade"] is not None else " · non noté"))
+            rows.append([r["student"]["code"],r["student"]["name"],*cells,r["observed"],r["reviewed"],
+                         f"{r['average']:.2f}" if r["average"] is not None else None])
+        fill(self.progress_table,rows)
+        for i,r in enumerate(self.progress_rows):
+            for j,tp in enumerate(PROFILES,2):
+                c=r["cells"][tp]
+                if c:
+                    item=self.progress_table.item(i,j)
+                    item.setToolTip(f"Session : {c['session']} · tentative #{c['attempt_id']}")
+                    item.setForeground(QtGui.QBrush(QtGui.QColor({"PASS":"#5ee6af","FAIL":"#ff8585","INCONCLUSIF":"#f9ca74"}[c["status"]])))
+
+    def show_sheet(self,*_):
+        info=sheet(self.sheet_select.currentText())
+        body=f"<h2>{html.escape(info['title'])}</h2>"
+        for key,label in (("objective","Objectif"),("prep","Préparation"),("experiment","Manipulation en simulation"),
+                          ("analysis","Analyse"),("expected","Critères de référence du modèle"),("channels","Voies du modèle"),
+                          ("deliverable","Travail à rendre")):
+            body+=f"<h3>{label}</h3><p>{html.escape(info[key])}</p>"
+        body+="<p>Le DUT de référence est modélisé. Les critères de campagne importée sont évalués séparément ; aucune qualification physique ni note automatique.</p>"
+        self.sheet_view.setHtml(body)
+
+    def reset_roster_filters(self):
+        self.roster_search.clear();self.roster_group.setCurrentIndex(0);self.roster_promotion.setCurrentIndex(0);self.roster_state.setCurrentIndex(0)
+
+    def import_roster(self):
+        path,_=QtWidgets.QFileDialog.getOpenFileName(self,"Importer des étudiants","","Listes (*.csv *.xlsx)")
+        if not path:return
+        try:
+            rows=read_roster(path)
+            d=QtWidgets.QDialog(self);d.setWindowTitle("Confirmer l’import");d.resize(800,450)
+            layout=QtWidgets.QVBoxLayout(d)
+            layout.addWidget(QtWidgets.QLabel(f"{len(rows)} étudiant(s) à ajouter. Aucun code existant ne sera écrasé."))
+            preview=grid(["Code","Nom","Groupe","Promotion"]);fill(preview,rows[:100])
+            layout.addWidget(preview,1)
+            if len(rows)>100:layout.addWidget(QtWidgets.QLabel("Aperçu des 100 premières lignes"))
+            feedback=QtWidgets.QLabel();feedback.setWordWrap(True);layout.addWidget(feedback)
+            buttons=QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Save|QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+            buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Save).setText("Importer")
+            buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Cancel).setText("Annuler")
+            layout.addWidget(buttons)
+            def save():
+                try:self.register.import_students(rows)
+                except (ValueError,sqlite3.Error) as exc:feedback.setText(str(exc));return
+                d.accept()
+            buttons.accepted.connect(save);buttons.rejected.connect(d.reject)
+            if d.exec()==QtWidgets.QDialog.DialogCode.Accepted:
+                self.reset_roster_filters();self.refresh();self.feedback.setText(f"{len(rows)} étudiant(s) ajouté(s).")
+        except (ValueError,OSError,sqlite3.Error) as exc:self.error(exc)
+
+    def roster_template(self):
+        path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Modèle de liste","etudiants.csv","CSV (*.csv)")
+        if path:
+            try:self.protect_db(path);write_template(path);self.feedback.setText("Modèle CSV exporté.")
+            except (ValueError,OSError) as exc:self.error(exc)
+
+    def roster_selected(self):
+        row=self.roster.currentRow()
+        if row<0 or self.roster.item(row,0) is None:raise ValueError("Sélectionner un étudiant")
+        sid=int(self.roster.item(row,0).text())
+        return next(r for r in self.register.students() if r["id"]==sid)
+
+    def toggle_student(self):
+        try:
+            r=self.roster_selected();verb="Archiver" if r["active"] else "Réactiver"
+            if QtWidgets.QMessageBox.question(self,verb,f"{verb} {r['name']} ? L’historique est conservé.",
+                    QtWidgets.QMessageBox.StandardButton.Yes|QtWidgets.QMessageBox.StandardButton.No,
+                    QtWidgets.QMessageBox.StandardButton.No)==QtWidgets.QMessageBox.StandardButton.Yes:
+                self.register.set_student_active(r["id"],not bool(r["active"]));self.refresh()
+                self.feedback.setText("État étudiant mis à jour.")
+        except (ValueError,sqlite3.Error) as exc:self.error(exc)
+
+    def delete_student(self):
+        try:
+            r=self.roster_selected()
+            if QtWidgets.QMessageBox.question(self,"Supprimer",f"Supprimer définitivement {r['name']} ? Seulement sans historique.",
+                    QtWidgets.QMessageBox.StandardButton.Yes|QtWidgets.QMessageBox.StandardButton.No,
+                    QtWidgets.QMessageBox.StandardButton.No)==QtWidgets.QMessageBox.StandardButton.Yes:
+                self.register.delete_student(r["id"]);self.refresh();self.feedback.setText("Étudiant supprimé.")
+        except (ValueError,sqlite3.Error) as exc:self.error(exc)
+
+    def progress_csv(self):
+        path,_=QtWidgets.QFileDialog.getSaveFileName(self,"Relevé descriptif","releve_tp.csv","CSV (*.csv)")
+        if path:
+            try:self.protect_db(path);export_progress(path,self.progress_rows);self.feedback.setText("Relevé exporté.")
+            except (ValueError,OSError) as exc:self.error(exc)
 
     def refresh_results(self,*_):
         sid=self.student_filter.currentData();tid=self.session_filter.currentData()
@@ -131,6 +269,7 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.stats.setText(f"{d['attempts']} tentative(s) · {d['synthetic']} démo(s) · {d['external']} externe(s) · "
             f"PASS {d['counts']['PASS']} / FAIL {d['counts']['FAIL']} / INCONCLUSIF {d['counts']['INCONCLUSIF']}\n"
             f"Dernières tentatives notées : {d['graded_latest']} · moyenne {avg}")
+        self.refresh_progress()
 
     def selected(self):
         i=self.results.currentRow()
@@ -149,7 +288,7 @@ class PedagogyDialog(QtWidgets.QDialog):
         saved,sid=form_dialog(self,"Nouvel étudiant",list(zip(("Identifiant","Nom complet","Groupe","Promotion"),(code,name,group,promotion))),
             lambda:self.register.add_student(code.text(),name.text(),group.text(),promotion.text()))
         if saved:
-            self.refresh();self.select_id(self.roster,sid)
+            self.reset_roster_filters();self.refresh();self.select_id(self.roster,sid)
             self.feedback.setText("Étudiant ajouté avec succès.")
 
     def edit_student(self):
@@ -160,11 +299,11 @@ class PedagogyDialog(QtWidgets.QDialog):
         saved,_=form_dialog(self,"Modifier étudiant",[("Nom",name),("Groupe",group),("Promotion",promotion)],
             lambda:self.register.edit_student(sid,name.text(),group.text(),promotion.text()))
         if saved:
-            self.refresh();self.select_id(self.roster,sid)
+            self.reset_roster_filters();self.refresh();self.select_id(self.roster,sid)
             self.feedback.setText("Étudiant modifié avec succès.")
 
     def add_session(self):
-        label=QtWidgets.QLineEdit();profile=combo(PROFILES);group=combo(sorted({s["group_name"] for s in self.register.students()}));group.setEditable(True)
+        label=QtWidgets.QLineEdit();profile=combo(PROFILES);group=combo(sorted({s["group_name"] for s in self.register.students() if s["active"]}));group.setEditable(True)
         pass_grade=points(20);fail_grade=points(0)
         saved,tid=form_dialog(self,"Nouvelle session",[("Intitulé",label),("TP",profile),("Groupe",group),("PASS /20",pass_grade),("FAIL /20",fail_grade)],
             lambda:self.register.add_session(label.text(),profile.currentText(),group.currentText(),pass_grade.value(),fail_grade.value()))
