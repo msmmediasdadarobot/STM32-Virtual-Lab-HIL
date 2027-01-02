@@ -1,4 +1,4 @@
-# État de développement — application PC 0.30.0
+# État de développement — application PC 0.31.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -40,7 +40,8 @@
 | L2 — encodeur et servomoteur virtuels | v0.27.0 : encodeur A/B sur TP06 et atelier complémentaire TP06S, simulation uniquement ; recettes visuelles macOS conformes |
 | L2 — RC et thermostat virtuels | v0.28.0 : TP07R et TP07T, dynamique et retour ADC avec thermostat de référence, simulation seulement ; thermostat à 45 °C et régime final RC 0,20 V observés sur macOS, transitoire RC à confirmer |
 | L2 — TP09–TP12, DMA et bus virtuels | v0.29.0 : modèles déterministes, transactions, traces, export et injection de défauts ; simulation uniquement, TP11 nominal et NACK à l’adresse confirmés visuellement sur macOS ; TP09/10/12 à confirmer sur macOS |
-| L2 — TP13–TP16 | v0.30.0 : ultrason, décodage servo, PID thermique, ordonnanceur pédagogique ; 16 TP principaux et 3 ateliers en simulation. Recette macOS à réaliser. |
+| L2 — TP13–TP16 | v0.30.0 : ultrason, décodage servo, PID thermique, ordonnanceur pédagogique ; 16 TP principaux et 3 ateliers en simulation. TP15 nominal et chauffage désactivé confirmés visuellement sur macOS ; TP13/14/16 à confirmer. |
+| L1 — état interne du diagnostic universel | v0.31.0 : SAFE/FAULT et occupation exposés, contrôle PC avant recettes, essais logiciels et compilation ARM réalisés ; recette physique à réaliser. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

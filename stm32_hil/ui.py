@@ -15,6 +15,7 @@ from .validation import verify_reference
 from .blackbox import load_capture, evaluate
 from .sampled_validation import read_report
 from .serial_link import ports, probe
+from .safety import classify
 from .virtual_components import OutputComponent, reading_for, motor_reading
 
 STYLE = """
@@ -362,7 +363,7 @@ class LabWindow(QtWidgets.QMainWindow):
         for column in range(3): grid.setColumnStretch(column,1)
         scroll.setWidget(content)
         layout.addWidget(scroll,1)
-        layout.addWidget(label("En cas de CAPTURE_FAILED puis BAD_STATE : arrêter l’essai, vérifier le montage hors tension, puis réinitialiser la HIL. L’état SAFE/FAULT interne n’est pas exposé par le firmware 0.22.0.","mode",True))
+        layout.addWidget(label("En cas de CAPTURE_FAILED puis BAD_STATE : arrêter l’essai, vérifier le montage hors tension, puis réinitialiser la HIL. Le firmware 0.31.0 expose SAFE/FAULT après identification ; 0.22.0 ne l’expose pas.","mode",True))
         self.real_log=QtWidgets.QPlainTextEdit()
         self.real_log.setReadOnly(True)
         self.real_log.document().setMaximumBlockCount(80)
@@ -834,7 +835,10 @@ class LabWindow(QtWidgets.QMainWindow):
 
     def probe_done(self,caps):
         self.real_result.setText(f"HIL v{caps.get('protocol')} identifiée ({caps.get('firmware','firmware non indiqué')}). Port refermé. Sorties générales verrouillées.")
-        self.add_log("CAPS reçue (diagnostic).")
+        verdict=classify(caps)
+        label={"SAFE_IDLE":"SAFE au repos","FAULT":"FAULT — réinitialisation après contrôle hors tension","BUSY":"Occupée — ne pas lancer un essai","UNKNOWN":"État interne non exposé","INVALID":"CAPS incohérente","NOT_READY":"Non disponible"}[verdict]
+        self.real_result.setText(self.real_result.text()+" État : "+label+". Qualification électrique non acquise.")
+        self.add_log("CAPS reçue (diagnostic) : "+verdict)
 
     def probe_failed(self,msg):
         self.real_result.setText("Diagnostic : "+msg)

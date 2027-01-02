@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 from .serial_link import probe, probe_many, led_test
+from .safety import classify
 
 def inventory(comports=None):
     if comports is None:
@@ -43,10 +44,12 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
     parser.add_argument("--d1-test",action="store_true",help="Pré-recette D1 PC7 relié à B1/PC13 via résistance sur HIL seule")
     parser.add_argument("--adc-test",action="store_true",help="Lire ADC1_IN0 VREFINT (sans fils)")
     parser.add_argument("--button",action="store_true",help="Échantillonner PC13/B1 en lecture seule avec firmware GPIO 0.4")
+    parser.add_argument("--safety",action="store_true",help="Lire et classifier SAFE/FAULT, sans activation")
     parser.add_argument("--repeat",type=int,default=1,help="Nombre de dialogues HELLO/CAPS (1–1000)")
     parser.add_argument("--report",type=Path,help="Enregistrer le résultat JSON localement")
     args=parser.parse_args(argv)
     active_test=args.led_test or args.pwm_test or args.dac_test or args.g1_test
+    if args.safety and (active_test or args.button or args.d1_test or args.adc_test or args.repeat!=1 or not (args.port or args.auto)):parser.error("--safety nécessite --port ou --auto, sans autre test")
     if active_test and (not args.isolated or not args.port or args.button or args.adc_test or args.d1_test or args.repeat!=1):parser.error("Le test actif nécessite --isolated et --port, sans --button ni --repeat")
     if args.isolated and not active_test:parser.error("--isolated nécessite --led-test, --pwm-test, --dac-test ou --g1-test")
     if not 1<=args.repeat<=1000:parser.error("--repeat doit être compris entre 1 et 1000")
@@ -82,9 +85,13 @@ def run(argv=None, *, scan=inventory, probe_fn=probe, repeat_fn=probe_many, led_
             else:
                 caps=probe_fn(port)
                 report["hil"]=caps
-            if caps.get("qualified") is not False or caps.get("physical_outputs") is not False:
+            if args.safety:
+                report["safety"]=classify(caps)
+                report["status"]="hil_safety_idle" if report["safety"]=="SAFE_IDLE" else "hil_safety_not_ready"
+                code=0 if report["safety"]=="SAFE_IDLE" else 2
+            elif caps.get("qualified") is not False or caps.get("physical_outputs") is not False:
                 raise ValueError("CAPS non conforme au diagnostic verrouillé (aucune activation envoyée)")
-            if active_test:pass
+            if args.safety or active_test:pass
             elif args.d1_test:
                 report["status"]="hil_d1_preflight_ok" if campaign["d1"]["verdict"]=="PASS" else "hil_d1_preflight_inconclusive"
                 if report["status"]!="hil_d1_preflight_ok":code=2

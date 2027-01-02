@@ -1,4 +1,5 @@
 """Fixed local PWM loopback preflight; not a general signal generator."""
+from .safety import require_idle_if_status
 import argparse
 import json
 import time
@@ -41,11 +42,12 @@ def measure(port,*,isolated=False,serial_factory=None,timeout=2.0):
             time.sleep(.2);link.reset_input_buffer()
             caps=exchange(Kind.HELLO,{},Kind.CAPS)
             if (caps.get("device")!="STM32-Virtual-Lab-HIL" or caps.get("protocol")!=1
-                or caps.get("firmware") not in ("0.18.0-pwm-capture","0.22.0-universal-diag") or caps.get("diagnostic_pwm_capture")!="PA5_TIM2_PA8_TIM1"
+                or caps.get("firmware") not in ("0.18.0-pwm-capture","0.22.0-universal-diag","0.31.0-universal-status") or caps.get("diagnostic_pwm_capture")!="PA5_TIM2_PA8_TIM1"
                 or caps.get("qualified") is not False or caps.get("physical_outputs") is not False
                 or caps.get("lab_outputs_enabled") is not False or caps.get("channels")!=[]):
                 raise ProtocolError("Firmware 0.18.0 ou 0.22.0 verrouillé requis ; aucune activation envoyée")
             report["hil"]=caps
+            require_idle_if_status(caps)
             try:
                 for duty in DUTIES:
                     obj=exchange(Kind.SET,dict(diagnostic="pwm_capture",duty_pct=duty,isolated=True),Kind.ACK)

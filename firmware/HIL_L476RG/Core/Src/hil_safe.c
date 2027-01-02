@@ -1,5 +1,10 @@
 #include "hil_safe.h"
 #include <string.h>
+#ifdef HIL_STATUS_DIAGNOSTIC
+#define UNIVERSAL_VERSION "0.31.0-universal-status"
+#else
+#define UNIVERSAL_VERSION "0.22.0-universal-diag"
+#endif
 /* Small bounded JSON response builder; no libc printf required on target. */
 static void answer_payload(hil_frame_t *out,uint32_t seq,const char *suffix){
  char digits[10];unsigned n=0;const char prefix[]="{\"seq\":";
@@ -116,10 +121,19 @@ bool hil_dispatch(hil_safe_t *s,const hil_frame_t *in,uint64_t now,hil_frame_t *
    }
    if(s->universal){
     base=s->led_active?
-     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.22.0-universal-diag\",\"qualified\":false,\"channels\":[],\"physical_outputs\":true,\"lab_outputs_enabled\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_led\":\"PA5\",\"diagnostic_pwm\":\"TIM2_CH1_PA5\",\"diagnostic_pwm_capture\":\"PA5_TIM2_PA8_TIM1\",\"diagnostic_buffer\":\"D1_B1_1KHZ\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"diagnostic_dc\":true,\"diagnostic_tp02\":\"PC6_PC7\"":
-     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"0.22.0-universal-diag\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"lab_outputs_enabled\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_led\":\"PA5\",\"diagnostic_pwm\":\"TIM2_CH1_PA5\",\"diagnostic_pwm_capture\":\"PA5_TIM2_PA8_TIM1\",\"diagnostic_buffer\":\"D1_B1_1KHZ\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"diagnostic_dc\":true,\"diagnostic_tp02\":\"PC6_PC7\"";
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"" UNIVERSAL_VERSION "\",\"qualified\":false,\"channels\":[],\"physical_outputs\":true,\"lab_outputs_enabled\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_led\":\"PA5\",\"diagnostic_pwm\":\"TIM2_CH1_PA5\",\"diagnostic_pwm_capture\":\"PA5_TIM2_PA8_TIM1\",\"diagnostic_buffer\":\"D1_B1_1KHZ\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"diagnostic_dc\":true,\"diagnostic_tp02\":\"PC6_PC7\"":
+     "{\"device\":\"STM32-Virtual-Lab-HIL\",\"protocol\":1,\"firmware\":\"" UNIVERSAL_VERSION "\",\"qualified\":false,\"channels\":[],\"physical_outputs\":false,\"lab_outputs_enabled\":false,\"diagnostic_gpio\":\"PC13\",\"diagnostic_d1\":\"PC7\",\"diagnostic_led\":\"PA5\",\"diagnostic_pwm\":\"TIM2_CH1_PA5\",\"diagnostic_pwm_capture\":\"PA5_TIM2_PA8_TIM1\",\"diagnostic_buffer\":\"D1_B1_1KHZ\",\"diagnostic_scope\":\"PA4_DAC1_PA0_ADC1_1KHZ\",\"diagnostic_dc\":true,\"diagnostic_tp02\":\"PC6_PC7\"";
    }
    size_t n=strlen(base);memcpy(out->data,base,n);
+#ifdef HIL_STATUS_DIAGNOSTIC
+   if(s->universal){
+    const char *state=s->state==HIL_SAFE?",\"safe_state\":\"SAFE\"":s->state==HIL_FAULT?",\"safe_state\":\"FAULT\"":",\"safe_state\":\"BOOT\"";
+    const char *busy=s->buffer_busy&&s->buffer_busy()?",\"buffer_busy\":true":",\"buffer_busy\":false";
+    size_t k=strlen(state);memcpy(out->data+n,state,k);n+=k;
+    k=strlen(busy);memcpy(out->data+n,busy,k);n+=k;
+   }
+#endif
+
    if(s->g1_pulse){
     const char *field=s->g1_idle&&s->g1_idle()?",\"g1_idle\":true":",\"g1_idle\":false";
     size_t k=strlen(field);memcpy(out->data+n,field,k);n+=k;

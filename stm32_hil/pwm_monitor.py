@@ -48,7 +48,7 @@ class PWMMonitor(QtWidgets.QDialog):
         title=QtWidgets.QLabel("Fréquencemètre et mesure PWM — recette locale")
         title.setStyleSheet("font-size:20px;font-weight:bold")
         outer.addWidget(title)
-        warning=QtWidgets.QLabel("HIL seule · PA5 CN10-11 → résistance 1–4,7 kΩ → PA8 CN10-23. DUT déconnectée.\nFirmware 0.18.0 ou 0.22.0 requis. Trois essais fixes (25 / 50 / 75 %), sortie temporaire uniquement.")
+        warning=QtWidgets.QLabel("HIL seule · PA5 CN10-11 → résistance 1–4,7 kΩ → PA8 CN10-23. DUT déconnectée.\nFirmware 0.18.0, 0.22.0 ou 0.31.0 requis. Trois essais fixes (25 / 50 / 75 %), sortie temporaire uniquement.")
         warning.setWordWrap(True)
         outer.addWidget(warning)
         self.confirm=QtWidgets.QCheckBox("Je confirme le câblage résistif local, sans DUT ni autre connexion de signal.")

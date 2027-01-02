@@ -1,4 +1,5 @@
 """Read-only buffered capture of 12,000 simultaneous GPIO snapshots."""
+from .safety import require_idle_if_status
 import argparse
 import csv
 import json
@@ -77,11 +78,12 @@ def capture(port,*,isolated=False,serial_factory=None,timeout=2.0,poll_interval=
         time.sleep(.2);link.reset_input_buffer()
         caps=exchange("buffer_identify",Kind.CAPS).object()
         if (caps.get("device")!="STM32-Virtual-Lab-HIL" or caps.get("protocol")!=1
-            or caps.get("firmware") not in ("0.16.0-buffered","0.22.0-universal-diag") or caps.get("diagnostic_buffer")!="D1_B1_1KHZ"
+            or caps.get("firmware") not in ("0.16.0-buffered","0.22.0-universal-diag","0.31.0-universal-status") or caps.get("diagnostic_buffer")!="D1_B1_1KHZ"
             or caps.get("qualified") is not False or caps.get("physical_outputs") is not False
             or caps.get("lab_outputs_enabled") is not False or caps.get("channels")!=[]):
             raise ProtocolError("Firmware tamponné verrouillé requis")
         report["hil"]=caps
+        require_idle_if_status(caps)
         state,n=status(exchange("buffer_start",Kind.STATUS))
         if state!=1:raise ProtocolError("Acquisition non démarrée")
         if on_start:on_start()

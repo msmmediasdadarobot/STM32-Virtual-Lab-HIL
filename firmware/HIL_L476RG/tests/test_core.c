@@ -138,10 +138,20 @@ int main(void){
  hil_set_scope_dc_driver(&s,scope_dc_ok);hil_set_tp02_driver(&s,led_ok,led_ok);
  assert(!hil_set_universal(&s,busy));hil_set_buffer_driver(&s,buffer_fake);assert(hil_set_universal(&s,busy));
  f.type=HIL_HELLO;f.len=0;assert(hil_dispatch(&s,&f,0,&g)&&g.type==HIL_CAPS);
- g.data[g.len]=0;assert(strstr((char*)g.data,"0.22.0-universal-diag")&&strstr((char*)g.data,"\"physical_outputs\":false")&&strstr((char*)g.data,"diagnostic_scope")&&strstr((char*)g.data,"diagnostic_buffer"));
+ g.data[g.len]=0;
+#ifdef HIL_STATUS_DIAGNOSTIC
+ assert(strstr((char*)g.data,"0.31.0-universal-status")&&strstr((char*)g.data,"\"safe_state\":\"SAFE\"")&&strstr((char*)g.data,"\"buffer_busy\":false"));
+#else
+ assert(strstr((char*)g.data,"0.22.0-universal-diag"));
+#endif
+ assert(strstr((char*)g.data,"\"physical_outputs\":false")&&strstr((char*)g.data,"diagnostic_scope")&&strstr((char*)g.data,"diagnostic_buffer"));
  const char *bs="{\"diagnostic\":\"buffer_start\"}";
  f.len=(uint16_t)strlen(bs);memcpy(f.data,bs,f.len);
  assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_STATUS&&buffer_running&&buffer_starts==1);
+ #ifdef HIL_STATUS_DIAGNOSTIC
+ f.type=HIL_HELLO;f.len=0;assert(hil_dispatch(&s,&f,1,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"buffer_busy\":true")&&buffer_running);
+#endif
  f.type=HIL_SET;f.len=(uint16_t)strlen(dac_dc);memcpy(f.data,dac_dc,f.len);
  unsigned prev_dc=dc_starts;
  assert(hil_dispatch(&s,&f,2,&g)&&g.type==HIL_NACK&&buffer_running&&dc_starts==prev_dc);
@@ -165,5 +175,12 @@ int main(void){
  f.type=HIL_HELLO;f.len=(uint16_t)strlen(bs);memcpy(f.data,bs,f.len);
  assert(hil_dispatch(&s,&f,12,&g)&&g.type==HIL_NACK&&!buffer_running);
  f.type=HIL_ARM;f.len=0;assert(hil_dispatch(&s,&f,13,&g)&&g.type==HIL_NACK);
+#ifdef HIL_STATUS_DIAGNOSTIC
+ f.type=HIL_HELLO;f.len=0;assert(hil_dispatch(&s,&f,14,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"safe_state\":\"FAULT\"")&&strstr((char*)g.data,"\"physical_outputs\":false"));
+ f.type=HIL_STOP;assert(hil_dispatch(&s,&f,15,&g)&&g.type==HIL_ACK&&s.state==HIL_FAULT);
+ f.type=HIL_HELLO;assert(hil_dispatch(&s,&f,16,&g)&&g.type==HIL_CAPS);
+ g.data[g.len]=0;assert(strstr((char*)g.data,"\"safe_state\":\"FAULT\""));
+#endif
  puts("PASS: CRC, COBS, maximum payload, SAFE/NACK, STOP, fault, stream");return 0;
 }
