@@ -5,6 +5,7 @@ from .lab_sheets import sheet
 from .pedagogy import PROFILES
 from .profiles import load_catalog
 from .notebook import FIELDS, STATE_LABELS
+from . import web_notebook
 
 def e(value):
     return escape(str(value))
@@ -51,14 +52,14 @@ def fiche(profile):
 
 def notebooks_view(rows):
     if not rows:
-        return '<section><h2>Mes carnets</h2><p>Aucun carnet enregistré. Créez votre carnet depuis Desktop.</p></section>'
+        return '<section><h2>Mes carnets</h2><p>Aucun carnet enregistré. Ouvrez une séance affectée pour créer votre carnet.</p></section>'
     return ('<section><h2>Mes carnets</h2><div class="table-scroll"><table><thead><tr>'
             '<th>Séance</th><th>État</th><th>Note</th><th>Consultation</th></tr></thead><tbody>'
             +''.join(f'<tr><td>{e(n["label"])}</td><td>{e(state(n))}</td><td>{e(grade(n))}</td>'
                      f'<td>{link(f"/student/notebook/{n["id"]}","Ouvrir")}</td></tr>' for n in rows)
-            +'</tbody></table></div><p class="student-muted">Lecture seule. Rédaction et remise dans Desktop.</p></section>')
+            +'</tbody></table></div><p class="student-muted">Les brouillons sont modifiables ; les carnets remis sont verrouillés.</p></section>')
 
-def render(path, access, notebooks):
+def render(path, access, notebooks, csrf="", *, content=None, revision=None, error=""):
     """Return student-only HTML, or raise LookupError for missing/out-of-scope routes."""
     identity=access.identity()
     if identity["role"]!="STUDENT":raise PermissionError("Étudiant requis")
@@ -77,7 +78,7 @@ def render(path, access, notebooks):
                   f'<div class="student-card"><span>{e(label)}</span><strong>{value}</strong></div>' for label,value in metrics)
                 +'</div><section><div class="student-intro"><h2>Mes séances</h2>'
                 +link("/student/sessions","Toutes mes séances")+'</div>'+cards(assigned,rows)+'</section>'
-                +'<section><h2>Mes carnets</h2><p>Consultez vos productions et les retours de votre enseignant.</p>'
+                +'<section><h2>Mes carnets</h2><p>Rédigez, remettez et consultez vos productions et les retours de votre enseignant.</p>'
                 +link("/student/notebooks","Ouvrir mes carnets","student-action")+'</section>')
     if path=="/student/sessions":
         return prefix+'<section><h2>Mes séances</h2>'+cards(assigned,rows)+'</section>'
@@ -101,15 +102,13 @@ def render(path, access, notebooks):
         return (prefix+link("/student/sessions","← Mes séances")
                 +f'<section><h2>{e(s["label"])}</h2><p>État du carnet : {e(state(n))} · Note : {e(grade(n))}</p>'
                 +(link(f'/student/notebook/{n["id"]}',"Consulter mon carnet","student-action") if n else
-                   '<p>Le carnet de cette séance est à créer dans Desktop.</p>')+'</section>'+fiche(s["profile"]))
+                   web_notebook.open_form(s["id"],csrf))+'</section>'+fiche(s["profile"]))
     match=re.fullmatch(r"/student/notebook/([1-9][0-9]{0,18})",path)
     if match:
         n=next((n for n in rows if n["id"]==int(match[1])),None)
         if n is None:raise LookupError("Carnet indisponible")
         r=notebooks.get(n["id"])
-        return (prefix+link("/student/notebooks","← Mes carnets")
-                +f'<section><h2>{e(r["label"])}</h2><p>{e(state(r))} · Note : {e(grade(r))}</p>'
-                +''.join(f'<h3>{e(label)}</h3><p class="student-preserve">{e(r["content"][key]) or "—"}</p>' for key,label in FIELDS)
-                +(f'<h3>Retour pédagogique</h3><p class="student-preserve">{e(r["feedback"])}</p>' if r["feedback"] else '')
-                +'<p class="student-muted">Consultation du carnet enregistré. Modification et dépôt dans Desktop.</p></section>')
+        editable=r["state"]=="DRAFT" and any(s["id"]==r["session_id"] for s in assigned)
+        return prefix+link("/student/notebooks","← Mes carnets")+web_notebook.view(r,notebooks.evidence(r["id"]),csrf,editable,content,revision,error)
+
     raise LookupError("Page inconnue")

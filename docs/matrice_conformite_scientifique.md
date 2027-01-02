@@ -11,7 +11,7 @@
 | Étude comparative | 60 dossiers déclarés réels et vérifiés par l’auteur le 02/01/2027 ; mention contradictoire générés/fictifs dans une version antérieure ; calculs reproductibles, piste de provenance conservée | P0 : documenter l’attestation, résoudre la contradiction et vérifier les autorisations avant publication |
 | Recherche Desktop | Import des formats historiques, registre SQLite agrégé, exports locaux et grille ; recette Qt Linux automatisée réussie ; recette native macOS/Windows à effectuer | P1 |
 | Protocoles prospectifs | 0.45.0 : registre local ; 0.46.0 : comptes évaluateurs, journal, cotations et arbitrage ; productions anonymisées remises séparément | P2 : import générique, rétention et autorisations |
-| Web local | Portail 0.48.0 à sessions enseignant/étudiant/correcteur, registre partagé, TLS LAN explicite ; catalogue 16 TP, fiches, séances et carnets personnels en consultation ; simulations déterministes et traces CSV synthétiques ; aucun accès matériel | P2 : recette LAN et charge, rôles chercheur/admin, fonctions Web supplémentaires |
+| Web local | Portail 0.49.0 à sessions enseignant/étudiant/correcteur, registre partagé, TLS LAN explicite ; catalogue 16 TP, fiches, séances, carnets personnels avec rédaction/remise et pièces simulées ; simulations déterministes et traces CSV synthétiques ; aucun accès matériel | P2 : recette LAN et charge, rôles chercheur/admin, fonctions Web supplémentaires |
 | Reproductibilité | Deux répertoires distincts, procédures, tableaux et figure SVG agrégée reproductibles à partir de sources locales | P1 : artefact PRO d'origine, données autorisées et limites |
 | Publication | Aucune donnée individuelle dans Git ; versions historiques inconnues, aucune attribution rétroactive | P0 permanent |
 

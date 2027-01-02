@@ -61,12 +61,14 @@ class NotebookAccess:
         self.register.teacher();return self._raw.progress(students)
     def evidence(self,id_,include_payload=False):
         self._own(id_);return self._raw.evidence(id_,include_payload)
+    def evidence_item(self,id_,evidence_id):
+        self._own(id_);return self._raw.evidence_item(id_,evidence_id)
     def history(self,id_):
         self._own(id_);return self._raw.history(id_)
     def save(self,id_,revision,content,submit=False):
         self._own(id_,True);return self._raw.save(id_,revision,content,submit)
-    def attach_simulation(self,id_,revision,sim,shot):
-        self._own(id_,True);return self._raw.attach_simulation(id_,revision,sim,shot)
+    def attach_simulation(self,id_,revision,sim,shot,*,web_config=None):
+        self._own(id_,True);return self._raw.attach_simulation(id_,revision,sim,shot,web_config=web_config)
     def attach_image(self,id_,revision,title,png):
         self._own(id_,True);return self._raw.attach_image(id_,revision,title,png)
     def remove_evidence(self,id_,revision,evidence_id):

@@ -62,6 +62,8 @@ def evidence_report(row,evidence,document):
             continue
         c=json.loads(item["payload"])
         body+=f"<p>SIMULATION DE RÉFÉRENCE · {len(c['times'])} échantillons par voie · fenêtre {c['times'][0]:.6g} à {c['times'][-1]:.6g} s. Aucune mesure physique.</p>"
+        if c.get("execution"):
+            meta=c["execution"];body+=f"<p>Exécution : {esc(meta['origin'])} · version {esc(meta['version'])} · {esc(meta['classification'])}</p>"
         if c["scenario"] is None:
             body+=f"<p>Consigne finale : {val(c['stimulus'][0])} {esc(c['stimulus'][1])} (peut différer de la consigne en début de fenêtre).</p>"
         body+=image(graph(c),item)

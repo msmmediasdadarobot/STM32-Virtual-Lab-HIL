@@ -1,4 +1,4 @@
-# État de développement — application PC 0.48.0
+# État de développement — application PC 0.49.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -79,3 +79,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 **0.47.0 —** Portail étudiant : tableau de bord, catalogue issu du noyau commun, 16 fiches, séances filtrées par groupe et consultation des carnets personnels avec notes et retours. Navigation Web en lecture seule ; simulation, édition/remise et commande matérielle Web restent à développer. [Recette](docs/recette_portail_etudiant_047.md).
 
 **0.48.0 —** Simulation Web des 16 TP de référence par captures indépendantes avec le moteur commun ; paramètres, scénarios, tracés, mesures d’échantillons et CSV synthétique. Aucune exécution du firmware étudiant ni commande matérielle ; ateliers supplémentaires conservés dans Desktop.
+
+**0.49.0 —** Carnets Web partagés avec Desktop : création par séance, rédaction, révisions, remise, pièces simulées avec provenance et empreinte, consultation et téléchargement ; correction manuelle via Desktop.

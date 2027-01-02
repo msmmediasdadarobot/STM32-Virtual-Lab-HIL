@@ -45,6 +45,17 @@ def test_browser_student_first_login(tmp_path):
                 playwright.expect(page.get_by_text("My synthetic session")).to_be_visible()
                 page.get_by_role("link", name="Ouvrir la séance").click()
                 playwright.expect(page.get_by_role("heading", name="Travail à remettre")).to_be_visible()
+                page.get_by_role("button", name="Créer mon carnet").click()
+                for key in ("prep","measurements","analysis","conclusion"):
+                    page.locator(f'textarea[name={key}]').fill("Synthetic observation")
+                page.get_by_role("button", name="Enregistrer le brouillon").click()
+                page.get_by_role("link", name="Simuler et joindre une capture").click()
+                page.get_by_role("button", name="Exécuter la simulation").click()
+                page.get_by_role("button", name="Joindre cette capture simulée").click()
+                playwright.expect(page.get_by_text("Capture simulée",exact=False)).to_be_visible()
+                page.locator('[name=confirm]').check()
+                page.get_by_role("button", name="Remettre le carnet").click()
+                playwright.expect(page.get_by_text("Carnet en lecture seule",exact=False)).to_be_visible()
                 page.get_by_role("link", name="Catalogue des TP").click()
                 playwright.expect(page.get_by_role("link", name="Lire la fiche")).to_have_count(16)
                 page.get_by_role("link", name="Lire la fiche").first.click()
@@ -55,10 +66,10 @@ def test_browser_student_first_login(tmp_path):
                 playwright.expect(page.get_by_role("heading", name="Mesures calculées sur les échantillons")).to_be_visible()
                 page.get_by_role("link", name="Tableau de bord").click()
                 page.get_by_role("link", name="Mes carnets").click()
-                playwright.expect(page.get_by_text("Aucun carnet enregistré.", exact=False)).to_be_visible()
+                playwright.expect(page.get_by_text("Remis",exact=True)).to_be_visible()
                 page.get_by_role("button", name="Déconnexion").click()
                 playwright.expect(page.get_by_role("button", name="Connexion")).to_be_visible()
-                assert origins == [origin]*5
+                assert origins == [origin]*10
             finally:
                 browser.close()
     finally:

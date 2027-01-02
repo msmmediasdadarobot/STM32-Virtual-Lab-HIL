@@ -21,7 +21,7 @@ def test_web_models(pid):
     assert len(h)<200000 and "<script" not in h
     rows=csv.DictReader(io.StringIO(export_csv(pid,r).decode()))
     first=next(rows)
-    assert first["source"]=="SYNTHETIC" and first["version"]=="0.48.0" and first["profile"]==pid
+    assert first["source"]=="SYNTHETIC" and first["version"]=="0.49.0" and first["profile"]==pid
     assert len(list(rows))+1==len(r.shot.time_axis)
 
 @pytest.mark.parametrize("pid",tuple(FAULTS))

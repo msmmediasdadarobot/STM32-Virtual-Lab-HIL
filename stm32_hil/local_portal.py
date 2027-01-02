@@ -11,7 +11,7 @@ from .scientific_review import ScientificReview,CRITERIA
 from .access import NotebookAccess,RegisterAccess
 from .student_portal import render as render_student
 from . import __version__
-from . import web_simulation
+from . import web_simulation,web_notebook
 import re
 
 COOKIE="nucleolab_portal"
@@ -22,6 +22,7 @@ def _html(title,body):
     *{{box-sizing:border-box}}body{{font:16px system-ui;color:#e2edf3;background:#10202c;margin:0}}main{{max-width:1000px;margin:auto;padding:24px}}header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}section{{background:#1b3342;padding:20px;border:1px solid #375367;border-radius:12px;margin:16px 0}}h1{{font-size:26px}}h2{{font-size:20px}}label{{display:block;margin:12px 0}}input,select,button{{color:inherit;font:inherit;border-radius:6px;border:1px solid #7790a1;background:#132937;padding:9px;max-width:100%}}button{{background:#126c6a;cursor:pointer}}table{{width:100%;border-collapse:collapse}}td,th{{padding:9px;text-align:left;border-bottom:1px solid #496171}}small{{overflow-wrap:anywhere;color:#c1d4de}}p{{line-height:1.5}}fieldset{{border:1px solid #627d90;margin:15px 0}}.error{{color:#ffd29a}}a{{color:#76e3de}}
     .student-nav{{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}}.student-nav a,.student-action{{display:inline-block;text-decoration:none;border:1px solid #547286;border-radius:7px;padding:10px 14px}}.student-nav a[aria-current=page],.student-action{{background:#126c6a;color:#fff;border-color:#36aaa1}}a:focus-visible,button:focus-visible{{outline:3px solid #f6cd75;outline-offset:3px}}.student-intro{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}.student-intro h2{{margin:4px 0}}.student-muted{{color:#bdd1dc;font-size:14px}}.student-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}}.student-metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:12px}}.student-card{{border:1px solid #375367;background:#142a38;border-radius:10px;padding:16px;overflow-wrap:anywhere}}.student-card h3{{margin:12px 0 8px}}.student-card strong{{display:block;font-size:30px;color:#76e3de;margin-top:8px}}.student-tag{{display:inline-block;background:#244858;color:#b5e7e5;border-radius:5px;padding:5px 8px;font-size:13px}}.student-sheet h3{{margin-top:24px}}.student-preserve{{white-space:pre-wrap;overflow-wrap:anywhere}}.table-scroll{{overflow-x:auto}}footer{{margin-top:24px;color:#b7cad5;font-size:13px}}@media(max-width:600px){{main{{padding:14px}}section{{padding:14px}}}}@media print{{body,section,.student-card{{background:white;color:black}}.student-nav,form,footer{{display:none}}a,.student-muted{{color:#333}}}}
     .sim-controls{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}}.sim-controls label{{margin:0;display:flex;flex-direction:column;gap:6px}}.sim-actions{{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}}.sim-plot{{display:block;width:100%;height:auto;background:#091722;border-radius:8px}}.sim-warning{{color:#ffce73;border-left:3px solid #ffce73;padding:8px 12px}}.sim-legend{{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-weight:600}}
+    textarea{{display:block;width:100%;resize:vertical;min-height:110px;margin-top:6px;padding:10px;color:inherit;background:#132937;border:1px solid #7790a1;border-radius:6px;font:inherit}}textarea:focus-visible{{outline:3px solid #f6cd75;outline-offset:2px}}
     </style>
     <main><h1>{escape(title)}</h1>{body}<footer>NucleoLab · {escape(__version__)}</footer></main></html>"""
 
@@ -85,8 +86,8 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
             except CookieError:return ""
         def send_page(self,title,body,status=200):
             raw=_html(title,body).encode();self.send_response(status);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
-        def redirect(self,cookie=None,clear=False):
-            self.send_response(303);self.send_header("Location","/")
+        def redirect(self,cookie=None,clear=False,location="/"):
+            self.send_response(303);self.send_header("Location",location)
             if cookie is not None or clear:
                 value="" if clear else cookie
                 self.send_header("Set-Cookie",f"{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict"+("; Secure" if tls else "")+("; Max-Age=0" if clear else ""))
@@ -142,7 +143,20 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                     try:
                         match=re.fullmatch(r"/student/sim/(TP[0-9]{2})",self.path)
                         if match:body+=web_simulation.page(match[1],csrf)
-                        else:body+=render_student(self.path,access,notebook)
+                        else:
+                            item_match=re.fullmatch(r"/student/notebook/([0-9]{1,19})/evidence/([0-9]{1,19})(/download)?",self.path)
+                            if item_match:
+                                nid=web_notebook.bounded_id(item_match[1]);eid=web_notebook.bounded_id(item_match[2])
+                                try:
+                                    row=notebook.get(nid);item=web_notebook.verify_item(notebook.evidence_item(nid,eid))
+                                except ValueError:self.send_error(404);return
+                                if item_match[3]:
+                                    raw=item["payload"];ext="json" if item["kind"]=="CAPTURE" else "png"
+                                    self.send_response(200);self.send_header("Content-Type","application/octet-stream")
+                                    self.send_header("Content-Disposition",f'attachment; filename="NucleoLab-piece-{eid}.{ext}"')
+                                    self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
+                                body+=f'<p><a href="/student/notebook/{nid}">← Retour au carnet</a></p>'+web_notebook.evidence_view(row,item)
+                            else:body+=render_student(self.path,access,notebook,csrf)
                     except LookupError:self.send_error(404);return
                     except PermissionError:self.send_error(403);return
                 self.send_page("NucleoLab · Portail local",body)
@@ -153,8 +167,9 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                 self.send_error(403);return
             try:
                 n=int(self.headers.get("Content-Length","0"))
-                if not 0<n<=MAX_BODY or self.headers.get("Content-Type","").split(";")[0]!="application/x-www-form-urlencoded":raise ValueError()
-                fields=parse_qs(self.rfile.read(n).decode("utf-8"),strict_parsing=True,max_num_fields=32,keep_blank_values=True)
+                max_body=1_048_576 if re.fullmatch(r"/student/notebook/[0-9]{1,19}",self.path) else MAX_BODY
+                if not 0<n<=max_body or self.headers.get("Content-Type","").split(";")[0]!="application/x-www-form-urlencoded":raise ValueError()
+                fields=parse_qs(self.rfile.read(n).decode("utf-8"),strict_parsing=True,max_num_fields=32,keep_blank_values=True,errors="strict")
                 if any(len(x)!=1 for x in fields.values()):raise ValueError()
                 f={k:v[0] for k,v in fields.items()}
             except (ValueError,UnicodeError,OSError):self.send_error(400);return
@@ -185,6 +200,43 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                             self.password_error(csrf,reason+". Réessayez.");return
                         raise
                     sessions.drop(self.sid());self.redirect(clear=True);return
+                if self.path.startswith("/student/notebook/"):
+                    if realm!="regular" or r["role"]!="STUDENT" or r["must_change"]:
+                        self.send_error(403);return
+                    notebook=NotebookAccess(account_database,accounts,token)
+                    access=RegisterAccess(account_database,accounts,token)
+                    if self.path=="/student/notebook/open":
+                        if set(f)!={"session"}:raise ValueError("Formulaire invalide")
+                        sid=web_notebook.bounded_id(f["session"])
+                        if not any(s["id"]==sid for s in access.sessions()):self.send_error(404);return
+                        row=notebook.open(r["student_id"],sid)
+                        self.redirect(location=f'/student/notebook/{row["id"]}');return
+                    match=re.fullmatch(r"/student/notebook/([0-9]{1,19})",self.path)
+                    if not match:self.send_error(404);return
+                    nid=web_notebook.bounded_id(match[1]);path=f"/student/notebook/{nid}"
+                    try:row=notebook.get(nid)
+                    except ValueError:self.send_error(404);return
+                    if row["state"]!="DRAFT" or not any(s["id"]==row["session_id"] for s in access.sessions()):
+                        self.send_error(403);return
+                    action=f.pop("action","");revision=web_notebook.bounded_id(f.pop("revision",""),zero=True)
+                    content=None
+                    try:
+                        if action in ("save","submit"):
+                            from .notebook import FIELDS
+                            keys={k for k,_ in FIELDS}
+                            if not keys<=set(f) or set(f)-keys-{"confirm"}:raise ValueError("Formulaire invalide")
+                            content={k:f[k] for k in keys}
+                            if action=="submit" and f.get("confirm")!="1":raise ValueError("Confirmez la remise définitive.")
+                            notebook.save(nid,revision,content,submit=action=="submit")
+                        elif action=="remove" and set(f)=={"evidence"}:
+                            notebook.remove_evidence(nid,revision,web_notebook.bounded_id(f["evidence"]))
+                        else:raise ValueError("Action inconnue")
+                    except ValueError as exc:
+                        current=notebook.get(nid)
+                        conflict=current["revision"]!=revision
+                        error=str(exc)+(" Rechargez le carnet ; vos saisies non enregistrées ne remplacent pas la version actuelle." if conflict else "")
+                        self.send_page("NucleoLab · Carnet",self.logout_form(csrf)+render_student(path,access,notebook,csrf,content=content,revision=revision,error=error),409 if conflict else 400);return
+                    self.redirect(location=path);return
                 if self.path.startswith("/student/sim/"):
                     if realm!="regular" or r["role"]!="STUDENT" or r["must_change"]:
                         self.send_error(403);return
@@ -195,8 +247,20 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                     except LookupError:self.send_error(404);return
                     action=f.pop("action","")
                     try:
-                        if action not in ("run","csv"):raise ValueError("Action inconnue")
+                        if action not in ("run","csv","attach"):raise ValueError("Action inconnue")
+                        notebook=NotebookAccess(account_database,accounts,token)
+                        access=RegisterAccess(account_database,accounts,token)
+                        assigned={s["id"] for s in access.sessions()}
+                        targets=[n for n in notebook.list() if n["profile"]==pid and n["state"]=="DRAFT" and n["session_id"] in assigned]
+                        if action=="attach":
+                            target=f.pop("target","").split(":")
+                            if len(target)!=2:raise ValueError("Carnet invalide")
+                            nid=web_notebook.bounded_id(target[0]);rev=web_notebook.bounded_id(target[1],zero=True)
+                            if not any(n["id"]==nid and n["revision"]==rev for n in targets):raise ValueError("Carnet indisponible ou révision obsolète")
                         result=web_simulation.run(pid,f)
+                        if action=="attach":
+                            notebook.attach_simulation(nid,rev,result.sim,result.shot,web_config=result.config)
+                            self.redirect(location=f"/student/notebook/{nid}");return
                     except ValueError as exc:
                         self.send_page("NucleoLab · Simulation",self.logout_form(csrf)+web_simulation.page(pid,csrf,error=str(exc)),400);return
                     if action=="csv":
@@ -204,7 +268,7 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                         self.send_response(200);self.send_header("Content-Type","text/csv; charset=utf-8")
                         self.send_header("Content-Disposition",f'attachment; filename="NucleoLab-{pid}-simulation.csv"')
                         self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
-                    self.send_page("NucleoLab · Simulation",self.logout_form(csrf)+web_simulation.page(pid,csrf,result));return
+                    self.send_page("NucleoLab · Simulation",self.logout_form(csrf)+web_simulation.page(pid,csrf,result,targets=targets));return
                 if realm!="reviewer" or r["must_change"]:self.send_error(403);return
                 if self.path=="/score" and set(f)=={"case"}|{"s"+x[0] for x in CRITERIA}:
                     reviews.submit(token,int(f["case"]),{x[0]:int(f["s"+x[0]]) for x in CRITERIA})

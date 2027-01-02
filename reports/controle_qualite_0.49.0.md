@@ -1,0 +1,10 @@
+# Contrôle qualité — carnets numériques Web 0.49.0
+
+## Périmètre
+Création explicite du carnet par séance du groupe, formulaire de rédaction et sauvegarde, confirmation du dépôt définitif, consultation des retours Desktop, ajout d’une capture de simulation recalculée par le serveur, retrait en brouillon et téléchargement/consultation de la pièce. Les services NotebookAccess et NotebookStore sont réutilisés, avec contrôle de propriété, révision optimiste, verrouillage de la remise, taille et nombre de pièces bornés. Aucun changement du schéma. La provenance Web (version, configuration, classification SYNTHETIC) est conservée dans le JSON de capture existant ; l’empreinte est contrôlée à la consultation. Les captures historiques ou Desktop existantes restent lisibles.
+
+## Vérification
+Suite logicielle Linux Qt offscreen : **486 tests réussis, 93 sous-tests réussis, 1 test navigateur ignoré**, 1 avertissement de dépréciation pytest/anyio. Test HTTP étudiant enrichi : création idempotente, refus autre groupe/compte/rôle, protection CSRF, texte UTF-8 long, échappement, conflit de révision, capture d’un autre TP/compte refusée, intégrité et téléchargement, suppression, remise incomplète ou non confirmée refusée, verrou après remise, correction Desktop et aucune création de verdict HIL. Vérification indépendante sur les 16 profils Web nominaux : format de capture existant et taille inférieure à 4 Mio. Le scénario navigateur optionnel couvre création, rédaction, simulation, ajout, remise et reconnexion ; navigateur exécutable indisponible ici, recette native à effectuer.
+
+## Limites
+Le Web peut joindre des captures simulées recalculées et consulter/télécharger les pièces existantes ; ajout d’images depuis le Web non intégré. La correction manuelle reste dans Desktop avec historique ; aucune nouvelle note automatique ni nouveau mécanisme de correction scientifique. Les entrées texte restent déclaratives. Aucune mesure matérielle nouvelle, aucune campagne historique répétée, aucun résultat antérieur réattribué, aucune donnée individuelle publiée. Les essais sont synthétiques.

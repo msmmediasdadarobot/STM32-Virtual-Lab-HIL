@@ -50,6 +50,7 @@ class Experiment:
     bus:object
     config:dict
     clipping:bool
+    sim:Simulation
 
 def run(pid,fields):
     p=profile_for(pid)
@@ -82,7 +83,7 @@ def run(pid,fields):
         elif pid=="TP01":window=min(duration,5.)
         else:window=duration
         shot=sim.snapshot(window_s=window,rate_hz=100000 if pid in ("TP04","TP05","TP06") else 20000)
-    return Experiment(shot,bus,dict(fields),clipping)
+    return Experiment(shot,bus,dict(fields),clipping,sim)
 
 def _number(k,label,v,lo,hi,step="any"):
     return f'<label>{e(label)}<input name="{e(k)}" type="number" required min="{lo}" max="{hi}" step="{step}" value="{e(v)}"></label>'
@@ -202,7 +203,16 @@ def results(pid,result):
         body+='</section>'
     return body
 
-def page(pid,csrf,result=None,error=""):
+def attach_form(pid,csrf,result,targets):
+    if not targets:
+        return '<section><h2>Ajouter au carnet</h2><p>Créez un brouillon pour une séance affectée à ce TP avant de joindre une capture.</p><a href="/student/sessions">Mes séances</a></section>'
+    hidden=''.join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">' for k,v in result.config.items())
+    return (f'<section><h2>Ajouter au carnet</h2><p>Recalcule et conserve les échantillons du scénario simulé dans le brouillon choisi. Aucun résultat physique.</p><form method="post" action="/student/sim/{pid}">'
+            f'<input type="hidden" name="csrf" value="{e(csrf)}">'+hidden
+            +_select("target","Carnet",[(f'{r["id"]}:{r["revision"]}',r["label"]) for r in targets],"")
+            +'<button name="action" value="attach">Joindre cette capture simulée</button></form></section>')
+
+def page(pid,csrf,result=None,error="",targets=()):
     p=profile_for(pid)
     f=result.config if result else defaults(pid)
     return (f'<nav class="student-nav"><a href="/">Tableau de bord</a><a href="/student/catalog">Catalogue des TP</a>'
@@ -212,7 +222,7 @@ def page(pid,csrf,result=None,error=""):
             +(f'<p class="error" role="alert">{e(error)}</p>' if error else '')
             +form(pid,csrf,f)+('</section>')+
             ('<p class="sim-warning">Le générateur atteint les limites 0,2–3,0 V (écrêtage du modèle).</p>' if result and result.clipping else '')
-            +(results(pid,result) if result else ''))
+            +(results(pid,result)+attach_form(pid,csrf,result,targets) if result else ''))
 
 def export_csv(pid,result):
     s=result.shot

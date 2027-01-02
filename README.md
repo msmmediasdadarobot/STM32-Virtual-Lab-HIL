@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.48.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.49.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
 
 [Rapport de recette physique 0.31](reports/recette_physique_universelle_031.md) · [Interface protégée TP02](docs/interface_protegee_tp02.md).
 
@@ -178,7 +178,7 @@ Dans Recherche scientifique, ouvrir **Protocoles prospectifs** pour enregistrer 
 
 [Procédure H0–H3](docs/qualification_materielle_0451.md) · [Déclaration du responsable](reports/attestation_responsable_2027-01-02.md). Le préflight HELLO/CAPS est en lecture seule ; le consolidateur TP02 vérifie uniquement la cohérence des preuves. Aucun déverrouillage ni reflashage requis.
 
-### Architecture hybride 0.48.0
+### Architecture hybride 0.49.0
 
 [Recette Desktop + Web locale et correction scientifique](docs/recette_hybride_046.md). Depuis un autre terminal : `python -m stm32_hil.local_portal` puis ouvrir http://127.0.0.1:8766. Comptes enseignants/étudiants existants ; comptes correcteurs dédiés. Aucun contrôle matériel via le Web.
 
@@ -189,3 +189,5 @@ Version 0.46.2 : confirmation du nouveau mot de passe et messages de validation 
 Version 0.47.0 : [portail étudiant et recette](docs/recette_portail_etudiant_047.md). Catalogue des 16 TP, séances affectées, carnets et retours existants en consultation. Simulation, rédaction et matériel restent dans Desktop.
 
 Version 0.48.0 : [simulation Web des 16 TP](docs/recette_simulation_web_048.md) — captures indépendantes, oscilloscope, analyseur logique, scénarios nominal/défaut et CSV synthétique. Pas de pilotage physique depuis le Web.
+
+Version 0.49.0 : [carnets numériques Web](docs/recette_carnets_web_049.md) — création et rédaction des brouillons, capture simulée vérifiable, remise verrouillée, consultation des pièces et notes manuelles Desktop.

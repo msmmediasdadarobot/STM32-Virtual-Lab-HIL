@@ -126,6 +126,12 @@ class NotebookStore:
         with self.register.db() as db:
             return [dict(r) for r in db.execute(f"SELECT {columns} FROM notebook_evidence WHERE notebook_id=? ORDER BY id",(id_,))]
 
+    def evidence_item(self,id_,evidence_id):
+        with self.register.db() as db:
+            row=db.execute("SELECT * FROM notebook_evidence WHERE notebook_id=? AND id=?",(id_,evidence_id)).fetchone()
+        if row is None:raise ValueError("Pièce inconnue")
+        return dict(row)
+
     def _edit_evidence(self,id_,revision,kind=None,title=None,payload=None,remove=None,profile=None):
         from .notebook_capture import MAX_BYTES,MAX_ITEMS
         with self.register.db() as db:
@@ -147,11 +153,16 @@ class NotebookStore:
             db.execute("UPDATE notebooks SET revision=revision+1,updated_utc=? WHERE id=?",(now(),id_))
         return self.get(id_)
 
-    def attach_simulation(self,id_,revision,sim,shot):
+    def attach_simulation(self,id_,revision,sim,shot,*,web_config=None):
         from .notebook_capture import capture_simulation
         capture=capture_simulation(sim,shot)
+        if web_config is not None:
+            from . import __version__
+            capture["execution"]={"origin":"WEB","version":__version__,"configuration":dict(web_config),"classification":"SYNTHETIC"}
         payload=json.dumps(capture,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8")
-        return self._edit_evidence(id_,revision,"CAPTURE",f"{capture['profile']} — arrêt à {capture['duration']:.3g} s",payload,profile=capture["profile"])
+        title=f"{capture['profile']} — scénario simulé" if capture["scenario"] else f"{capture['profile']} — arrêt à {capture['duration']:.3g} s"
+        if web_config is not None:title+=" · Web"
+        return self._edit_evidence(id_,revision,"CAPTURE",title,payload,profile=capture["profile"])
 
     def attach_image(self,id_,revision,title,png):
         # GUI decodes a selected PNG/JPEG and re-encodes a bounded PNG; no paths are stored.
