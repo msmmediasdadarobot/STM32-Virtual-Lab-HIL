@@ -10,7 +10,7 @@
 La suite complète Python (258 tests avant cette livraison) n'a pas été rejouée
 dans le nouvel environnement dépourvu de pytest, PySide6, pyqtgraph et pyserial.
 Les huit essais du nouveau module sont exécutés avec unittest et des données
-synthétiques. Aucun résultat de non-régression physique 0.31.0 n'est revendiqué.
+synthétiques. La campagne physique ultérieure est documentée séparément dans recette_physique_universelle_031.md (résultats opérateur, 6/6 PASS).
 Les empreintes SHA-256 servent à référencer les fichiers, pas à authentifier leur
 origine. Deux acquisitions B1 différentes sont requises. La vérification ne
 qualifie aucune liaison HIL–DUT et ne vérifie ni la chronologie physique ni la

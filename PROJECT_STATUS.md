@@ -41,8 +41,8 @@
 | L2 — RC et thermostat virtuels | v0.28.0 : TP07R et TP07T, dynamique et retour ADC avec thermostat de référence, simulation seulement ; thermostat à 45 °C et régime final RC 0,20 V observés sur macOS, transitoire RC à confirmer |
 | L2 — TP09–TP12, DMA et bus virtuels | v0.29.0 : modèles déterministes, transactions, traces, export et injection de défauts ; simulation uniquement, TP11 nominal et NACK à l’adresse confirmés visuellement sur macOS ; TP09/10/12 à confirmer sur macOS |
 | L2 — TP13–TP16 | v0.30.0 : ultrason, décodage servo, PID thermique, ordonnanceur pédagogique ; 16 TP principaux et 3 ateliers en simulation. TP15 nominal et chauffage désactivé confirmés visuellement sur macOS ; TP13/14/16 à confirmer. |
-| L1 — état interne du diagnostic universel | v0.31.0 : SAFE/FAULT et occupation exposés, contrôle PC avant recettes, essais logiciels et compilation ARM réalisés ; HELLO et SAFE_IDLE confirmés sur carte macOS par l’opérateur ; non-régression des instruments à réaliser. |
-| L1 — consolidation des rapports de non-régression | v0.32.0 PC : vérification hors ligne de six rapports locaux 0.31.0, mesures recalculées ; campagne physique à effectuer. |
+| L1 — état interne du diagnostic universel | v0.31.0 : SAFE/FAULT et occupation exposés, contrôle PC avant recettes, essais logiciels et compilation ARM réalisés ; HELLO et SAFE_IDLE confirmés sur carte macOS par l’opérateur ; non-régression locale B1/PWM/analogique confirmée par l’opérateur. |
+| L1 — consolidation des rapports de non-régression | v0.32.0 PC : vérification hors ligne de six rapports locaux 0.31.0, mesures recalculées ; campagne physique locale 6/6 PASS, verdict PASS_LOCAL_REPORTS communiqué. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

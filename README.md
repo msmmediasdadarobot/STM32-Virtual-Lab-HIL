@@ -2,6 +2,8 @@
 
 Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.32.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
 
+[Rapport de recette physique 0.31](reports/recette_physique_universelle_031.md) · [Interface protégée TP02](docs/interface_protegee_tp02.md).
+
 [Recette de non-régression locale](docs/recette_universelle_031.md) · [Contrôle qualité 0.32](reports/controle_qualite_0.32.md).
 
 [Diagnostic de sécurité 0.31.0](docs/essai_universal_status_hil.md) · [Qualification HIL–DUT](docs/qualification_hil_dut.md) · [Contrôle qualité 0.31](reports/controle_qualite_0.31.md).
