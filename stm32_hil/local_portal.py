@@ -86,6 +86,17 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
             self.end_headers()
         def login_page(self,error=""):
             self.send_page("NucleoLab · Portail local",f'<section><p class="error">{escape(error)}</p><form method="post" action="/login"><label>Type de compte <select name="realm"><option value="regular">Enseignant / Étudiant</option><option value="reviewer">Correcteur scientifique</option></select></label><label>Identifiant <input name="login" required maxlength="64" autocomplete="username"></label><label>Mot de passe <input name="password" type="password" required maxlength="256" autocomplete="current-password"></label><button>Connexion</button></form></section>')
+        def password_form(self,csrf,error=""):
+            feedback=f'<p class="error" role="alert">{escape(error)}</p>' if error else ""
+            return ('<section><h2>Changer le mot de passe temporaire</h2>'
+                    '<p>Saisissez le mot de passe temporaire fourni par votre enseignant. Choisissez un nouveau mot de passe différent, de 12 à 256 caractères, puis confirmez-le.</p>'
+                    +feedback+'<form method="post" action="/password">'+_hidden("csrf",csrf)
+                    +'<label>Mot de passe actuel (temporaire) <input type="password" name="old" required maxlength="256" autocomplete="current-password"></label>'
+                    '<label>Nouveau mot de passe <input type="password" name="new" minlength="12" maxlength="256" required autocomplete="new-password"></label>'
+                    '<label>Confirmer le nouveau mot de passe <input type="password" name="confirm" minlength="12" maxlength="256" required autocomplete="new-password"></label>'
+                    '<button>Changer puis se reconnecter</button></form></section>')
+        def password_error(self,csrf,message):
+            self.send_page("NucleoLab · Portail local",self.logout_form(csrf)+self.password_form(csrf,message),400)
         def logout_form(self,csrf):
             return '<form method="post" action="/logout">'+_hidden("csrf",csrf)+'<button>Déconnexion</button></form>'
         def do_GET(self):
@@ -96,7 +107,7 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
             body=self.logout_form(csrf)
             try:
                 if r["must_change"]:
-                    body+='<section><h2>Changer le mot de passe temporaire</h2><form method="post" action="/password">'+_hidden("csrf",csrf)+'<label>Actuel <input type="password" name="old" required maxlength="256"></label><label>Nouveau (12 caractères min.) <input type="password" name="new" minlength="12" maxlength="256" required></label><button>Changer puis se reconnecter</button></form></section>'
+                    body+=self.password_form(csrf)
                 elif realm=="reviewer":
                     body+='<section><h2>Mes dossiers anonymisés</h2><p>Les fichiers de production anonymisés sont remis séparément par le coordinateur. Vérifier leur empreinte avant cotation. Les notes initiales sont verrouillées.</p></section>'
                     for a in reviews.assignments(token):
@@ -139,8 +150,25 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                 candidate=f.pop("csrf","")
                 if not candidate.isascii() or not secrets.compare_digest(candidate,csrf):self.send_error(403);return
                 if self.path=="/logout" and not f:sessions.drop(self.sid());self.redirect(clear=True);return
-                if self.path=="/password" and set(f)=={"old","new"}:
-                    (reviews if realm=="reviewer" else accounts).change_password(token,f["old"],f["new"]);sessions.drop(self.sid());self.redirect(clear=True);return
+                if self.path=="/password":
+                    if set(f)!={"old","new","confirm"}:
+                        self.password_error(csrf,"Formulaire incomplet. Renseignez les trois champs.");return
+                    if not 1<=len(f["old"])<=256:
+                        self.password_error(csrf,"Saisissez le mot de passe actuel.");return
+                    if not 12<=len(f["new"])<=256:
+                        self.password_error(csrf,"Le nouveau mot de passe doit contenir de 12 à 256 caractères.");return
+                    if f["new"]!=f["confirm"]:
+                        self.password_error(csrf,"Les deux nouveaux mots de passe ne correspondent pas.");return
+                    if f["old"]==f["new"]:
+                        self.password_error(csrf,"Choisissez un mot de passe différent du mot de passe actuel.");return
+                    try:
+                        (reviews if realm=="reviewer" else accounts).change_password(token,f["old"],f["new"])
+                    except ValueError as exc:
+                        reason=str(exc)
+                        if reason in ("Mot de passe actuel incorrect","Mot de passe actuel incorrect ou identique","Choisir un mot de passe différent"):
+                            self.password_error(csrf,reason+". Réessayez.");return
+                        raise
+                    sessions.drop(self.sid());self.redirect(clear=True);return
                 if realm!="reviewer" or r["must_change"]:self.send_error(403);return
                 if self.path=="/score" and set(f)=={"case"}|{"s"+x[0] for x in CRITERIA}:
                     reviews.submit(token,int(f["case"]),{x[0]:int(f["s"+x[0]]) for x in CRITERIA})

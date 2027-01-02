@@ -1,4 +1,4 @@
-# État de développement — application PC 0.46.1
+# État de développement — application PC 0.46.2
 
 | Sous-ensemble | État |
 |---|---|
@@ -73,3 +73,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 [Recette hybride 0.46.0](docs/recette_hybride_046.md) · [Contrôle qualité](reports/controle_qualite_0.46.0.md).
 
 **0.46.1 —** Correctif ciblé des formulaires Web natifs (origine exacte strictement vérifiée). Aucune modification des données, du firmware ni du catalogue de TP.
+
+**0.46.2 —** Formulaire Web de changement de mot de passe : confirmation, messages de validation et protections existantes conservées.

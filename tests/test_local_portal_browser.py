@@ -37,6 +37,7 @@ def test_browser_student_first_login(tmp_path):
                 playwright.expect(page.get_by_text("Changer le mot de passe temporaire")).to_be_visible()
                 page.locator('[name=old]').fill("temporary-password")
                 page.locator('[name=new]').fill("student-password")
+                page.locator('[name=confirm]').fill("student-password")
                 page.get_by_role("button", name="Changer puis se reconnecter").click()
                 page.locator('[name=login]').fill("student")
                 page.locator('[name=password]').fill("student-password")

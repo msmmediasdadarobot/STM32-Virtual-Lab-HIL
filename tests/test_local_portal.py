@@ -57,7 +57,19 @@ def test_portal_workflow(tmp_path):
         temporary=login("regular","student","temporary-password")
         temp_cs,temp_body=csrf(temporary)
         assert "Changer le mot de passe temporaire" in temp_body and "Mes séances" not in temp_body
-        assert req("POST","/password",{"csrf":temp_cs,"old":"temporary-password","new":"student-password"},temporary)[0]==303
+        valid_pw={"csrf":temp_cs,"old":"temporary-password","new":"student-password","confirm":"student-password"}
+        for changes,message in [
+            ({"new":"short","confirm":"short"},"12 à 256"),
+            ({"confirm":"other-password"},"ne correspondent pas"),
+            ({"new":"temporary-password","confirm":"temporary-password"},"différent"),
+            ({"old":"wrong-password"},"Mot de passe actuel incorrect"),
+        ]:
+            status,_,body=req("POST","/password",{**valid_pw,**changes},temporary)
+            assert status==400 and message in body and 'name="confirm"' in body
+            assert 'value="temporary-password"' not in body and 'value="student-password"' not in body
+        assert req("POST","/password",{**valid_pw,"csrf":"bad"},temporary)[0]==403
+        assert req("POST","/password",valid_pw,temporary,origin_value="null")[0]==403
+        assert req("POST","/password",valid_pw,temporary)[0]==303
         assert "Mes séances" not in req(cookie=temporary)[2]
         assert req("POST","/login",{"realm":"regular","login":"student","password":"temporary-password"})[0]==403
         student=login("regular","student","student-password")
