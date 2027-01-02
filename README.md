@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.43.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.44.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
 
 [Rapport de recette physique 0.31](reports/recette_physique_universelle_031.md) · [Interface protégée TP02](docs/interface_protegee_tp02.md).
 
@@ -160,12 +160,12 @@ Recette physique analogique 0.21.0 : PASS sur HIL seule (ADC GND/3,3 V, DAC 1,65
 
 ## Recherche scientifique locale
 
-L’espace enseignant permet l’import et la consultation d’agrégats scientifiques. Le moteur est réutilisé sans accès matériel par le CLI et le Web loopback.
+L’espace enseignant permet l’import et la consultation d’agrégats scientifiques. Un pack existant n’est jamais écrasé ; choisir un dossier distinct. La matrice kappa agrégée est facultative pour l’étude pédagogique. Le moteur est réutilisé sans accès matériel par le CLI et le Web loopback.
 
 ```bash
 python -m stm32_hil.research_web
 ```
 
-Ouvrir l’URL locale temporaire affichée dans le terminal ; ne pas la partager. Le serveur est en lecture seule et n’accepte pas de connexions LAN.
+Ouvrir l’URL locale temporaire affichée dans le terminal ; ne pas la partager. Le serveur est en lecture seule et n’accepte pas de connexions LAN. L’URL d’amorçage établit une session locale par cookie puis redirige vers une URL sans clé. Le lancement CLI/Web est réservé au propriétaire du poste ; les droits Desktop ne constituent pas une protection contre l’accès direct aux fichiers du système.
 
-[Packs Article 1](research/article_1/README.md) · [Article 2](research/article_2/README.md) · [Matrice](docs/matrice_conformite_scientifique.md) · [Feuille de route](docs/feuille_route_hybride.md).
+[Recette 0.44](docs/recette_recherche_044.md) · [Rapport de qualification](reports/controle_qualite_0.44.md) · [Packs Article 1](research/article_1/README.md) · [Article 2](research/article_2/README.md) · [Matrice](docs/matrice_conformite_scientifique.md) · [Feuille de route](docs/feuille_route_hybride.md).

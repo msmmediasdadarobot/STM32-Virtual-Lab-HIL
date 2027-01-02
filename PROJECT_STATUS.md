@@ -1,4 +1,4 @@
-# État de développement — application PC 0.43.0
+# État de développement — application PC 0.44.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -52,9 +52,11 @@
 | L3 — formulaires pédagogiques | v0.38.1 PC : enregistrement avant fermeture, validation visible, sélection et actualisation immédiates ; ajout de deux étudiants confirmé visuellement sur macOS ; persistance et sessions à confirmer. |
 | L3 — gestion collective et suivi pédagogique | v0.39.0 PC : import CSV/XLSX, archivage, filtres, 16 fiches, relevé descriptif par TP ; import de deux étudiants et affichage du suivi et de la fiche TP01 confirmés sur macOS. |
 | L3 — carnet de TP local | v0.42.0 PC : brouillons, parcours guidé, accès à la simulation, remise verrouillée, onglet Rapports remis, correction manuelle historisée, captures de simulation et pièces images, PDF illustré, suivi indépendant du HIL ; recette graphique 0.42 à effectuer. |
-| L4 — recherche scientifique | 0.43 : import local des formats historiques, calculs indépendants, agrégats, grille, règles d’arbitrage, export HTML/CSV/JSON, accès Desktop enseignant et Web loopback en lecture seule ; recette Qt à effectuer. |
+| L4 — recherche scientifique | 0.44 : recette logicielle automatisée Linux/Qt, imports et calculs reproduits, validation stricte des agrégats, droits Desktop, export sans écrasement et Web loopback en lecture seule ; recette native macOS/Windows à effectuer. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.
 
 [Matrice scientifique](docs/matrice_conformite_scientifique.md) · [Feuille de route hybride](docs/feuille_route_hybride.md) · [Contrôle qualité 0.43](reports/controle_qualite_0.43.md).
+
+[Qualification 0.44](reports/controle_qualite_0.44.md) · [Procédure de recette locale](docs/recette_recherche_044.md).

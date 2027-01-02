@@ -4,6 +4,9 @@ from hashlib import sha256
 from datetime import datetime, timezone
 import json
 import sqlite3
+from io import BytesIO
+from zipfile import ZipFile
+from .research_schema import validate_aggregate
 import numpy as np
 from scipy.stats import t
 
@@ -16,12 +19,22 @@ RUBRIC = {
 }
 METRO_SHEETS = {"Frequence":"Hz","Rapport_cyclique":"points de %","Tension_DC":"V","Amplitude":"Vpp","Periode":"µs","Impulsion":"µs"}
 
-def source(path):
-    return {"sha256":sha256(Path(path).read_bytes()).hexdigest(),
+def _office_bytes(path):
+    with Path(path).open("rb") as f:
+        data=f.read(32*1024*1024+1)
+    if len(data)>32*1024*1024:raise ValueError("Document trop volumineux")
+    with ZipFile(BytesIO(data)) as z:
+        if sum(i.file_size for i in z.infolist())>128*1024*1024 or len(z.infolist())>4096:
+            raise ValueError("Archive Office trop volumineuse")
+    return data
+
+def source(data):
+    return {"sha256":sha256(data).hexdigest(),
             "analysis_utc":datetime.now(timezone.utc).isoformat(),
             "result_kind":"reproduced_calculation"}
 
 def numeric(value):
+    if isinstance(value,(bool,np.bool_)):raise ValueError("Valeur booléenne interdite")
     result=float(value)
     if not np.isfinite(result): raise ValueError("Valeur non finie")
     return result
@@ -38,7 +51,7 @@ def diagnostic_level(value):
 
 def arbitration(a,b,level_a,level_b,*,consensus=None,third=None):
     a,b=score(a),score(b)
-    if any(x not in range(4) for x in (level_a,level_b)): raise ValueError("Niveau invalide")
+    if any(type(x) is not int or x not in range(4) for x in (level_a,level_b)): raise ValueError("Niveau invalide")
     gap=abs(a-b)
     if gap>10 or abs(level_a-level_b)>=2:
         return {"rule":"third","score":None if third is None else float(np.median([a,b,score(third)]))}
@@ -85,21 +98,27 @@ def ancova(y,pre,group,clusters,interaction=False):
     se=float(np.sqrt(max(0,cov[i,i]))); b=float(beta[i]); df=g-1
     if se==0: raise ValueError("Erreur standard nulle")
     crit=t.ppf(.975,df)
-    return {"effect":b,"se":se,"ci95":[b-crit*se,b+crit*se],"p":float(2*t.sf(abs(b/se),df)),
+    return {"effect":b,"se":se,"ci95":[float(b-crit*se),float(b+crit*se)],"p":float(2*t.sf(abs(b/se),df)),
             "n":n,"clusters":g,"df":df,"method":"OLS, cluster CR1 by binôme, Student G-1"}
 
 def _tables(path):
     from docx import Document
-    return [[[c.text.strip() for c in row.cells] for row in table.rows] for table in Document(path).tables]
+    doc=Document(BytesIO(path))
+    text=" ".join(p.text.casefold() for p in doc.paragraphs)
+    if not any(marker in text for marker in ("données fictives","données générées informatiquement")):
+        raise ValueError("Provenance synthétique non attestée : utiliser le futur import générique")
+    return [[[c.text.strip() for c in row.cells] for row in table.rows] for table in doc.tables]
 
 def pedagogy(path,kappa_matrix=None):
-    tables=_tables(path)
+    data=_office_bytes(path)
+    tables=_tables(data)
     # Fixed, validated headers rather than silently accepting a differently formatted document.
     header=["ID","Bin.","Pré","Câb.","Code","Fonct.","Diag.","Trans.","Post","Rét.","Min","Succ.","Aides","Err.","Gain","Arb."]
     annex=[table for table in tables if table[0]==header]
     if len(annex)!=2: raise ValueError("Deux annexes individuelles attendues")
     rows=[r for table in annex for r in table[1:]]
     ids=[r[0] for r in rows]; clusters=[r[1] for r in rows]
+    if any(len(r)!=16 for r in rows):raise ValueError("Annexe mal formée")
     if len(rows)!=60 or len(set(ids))!=60 or any(i[:1] not in ("C","H") or c[:1]!=i[:1] for i,c in zip(ids,clusters)):
         raise ValueError("Identifiants, groupes ou effectif inattendus")
     a=np.array([[numeric(v) for v in r[2:]] for r in rows])
@@ -143,23 +162,25 @@ def pedagogy(path,kappa_matrix=None):
     cvi=[sum(numeric(v)>=3 for v in row[1:4])/3 for row in expert[1:]]
     pilot=next(t for t in tables if t[0]==["Étudiant","Note /100","Temps (min)","Tâche réussie","Consignes claires"])
     pilot_rows=pilot[1:]
-    return {**source(path),"study":"pedagogie","source_kind":"synthetic_test","source_note":"Le document qualifie explicitement les données de générées/fictives. Ne démontre pas un effet réel.",
+    return validate_aggregate({**source(data),"study":"pedagogie","source_kind":"synthetic_test","source_note":"Le document qualifie explicitement les données de générées/fictives. Ne démontre pas un effet réel.",
             "historical_version":None,"groups":summary,"post":ancova(a[:,6],a[:,0],group,clusters),
             "retention":ancova(a[:,7],a[:,0],group,clusters),"arbitrated":ancova(a[:,13],a[:,0],group,clusters),
             "interaction":ancova(a[:,6],a[:,0],group,clusters,True),
             "icc":{"estimate":icc_absolute(pairs),"ci95_bootstrap_clusters":np.quantile(boot,[.025,.975]).tolist(),"seed":4762026,"valid_replicates":len(boot),"n":len(pairs)},
             "kappa":kappa,"content_validity":{"i_cvi":cvi,"s_cvi_ave":float(np.mean(cvi))},
             "pilot":{"n":len(pilot_rows),"mean_score":float(np.mean([numeric(r[1]) for r in pilot_rows])),"mean_time":float(np.mean([numeric(r[2]) for r in pilot_rows])),"successes":sum(r[3]=="Oui" for r in pilot_rows),"clear":sum(r[4]=="Oui" for r in pilot_rows)},
-            "arbitration_source":"Annexe Arb. ; pas de reconstitution des notes B par dimension."}
+            "arbitration_source":"Annexe Arb. ; pas de reconstitution des notes B par dimension."})
 
-def metrology(path):
+def metrology(path,*,source_kind="historical_reported_measurements"):
     from openpyxl import load_workbook
-    w=load_workbook(path,read_only=True,data_only=True)
+    data=_office_bytes(path)
+    w=load_workbook(BytesIO(data),read_only=True,data_only=True)
     try:
         threshold=.005
         # Find threshold by label rather than relying on column positions.
         for row in w["Campagne"].values:
             if str(row[0]).startswith("Seuil indicatif"): threshold=numeric(row[1])
+        if not 0<threshold<=1:raise ValueError("Seuil relatif invalide")
         metrics={}
         for sheet,unit in METRO_SHEETS.items():
             references=[]; measured=[]; unc=[]; incomplete=0; no_instrument=0; no_proof=0
@@ -167,7 +188,9 @@ def metrology(path):
                 if row[2] is None and row[3] is None: continue
                 if row[2] is None or row[3] is None: incomplete+=1; continue
                 references.append(numeric(row[2])); measured.append(numeric(row[3]))
-                unc.append(None if row[7] is None else numeric(row[7]))
+                u=None if row[7] is None else numeric(row[7])
+                if u is not None and u<0:raise ValueError("Incertitude négative")
+                unc.append(u)
                 no_instrument+=not bool(row[8]); no_proof+=not bool(row[9])
             ref=np.asarray(references,float); err=np.asarray(measured,float)-ref
             rel=np.abs(err[ref!=0]/ref[ref!=0])
@@ -177,19 +200,59 @@ def metrology(path):
                 "relative_n":len(rel),"n_above_threshold":int(np.count_nonzero(rel>threshold)),
                 "incomplete":incomplete,"missing_instrument":no_instrument,"missing_proof":no_proof,
                 "reported_uncertainty_n":sum(x is not None for x in unc)}
-        return {**source(path),"study":"metrologie","source_kind":"historical_reported_measurements","historical_version":None,
+        if not any(m["n"] for m in metrics.values()):raise ValueError("Aucune mesure complète")
+        return validate_aggregate({**source(data),"study":"metrologie","source_kind":source_kind,"historical_version":None,
                 "threshold_percent":threshold*100,"metrics":metrics,"conformity":"INDETERMINATE",
-                "note":"Écart relatif observé seulement ; traçabilité, étalonnage et incertitude combinée non établis."}
+                "note":"Écart relatif observé seulement ; traçabilité, étalonnage et incertitude combinée non établis."})
     finally:w.close()
 
 def register(path,result):
-    """Persist only validated, generated aggregate output, not individual scores."""
-    if result.get("study") not in ("pedagogie","metrologie"): raise ValueError("Type d'étude inconnu")
+    """Persist only schema-validated aggregates; return stable integer ID."""
+    validate_aggregate(result)
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS research_runs (id INTEGER PRIMARY KEY, study TEXT, source_hash TEXT, result TEXT NOT NULL)")
-        db.execute("INSERT INTO research_runs(study,source_hash,result) VALUES (?,?,?)",(result["study"],result["sha256"],json.dumps(result,ensure_ascii=False,allow_nan=False)))
+        db.execute("BEGIN IMMEDIATE")
+        _schema(db)
+        comparable={k:v for k,v in result.items() if k!="analysis_utc"}
+        for id_,raw in db.execute("SELECT id,result FROM research_runs WHERE study=? AND source_hash=?",(result["study"],result["sha256"])):
+            old=_decode(raw)
+            if {k:v for k,v in old.items() if k!="analysis_utc"}==comparable:return id_
+        return db.execute("INSERT INTO research_runs(study,source_hash,result) VALUES (?,?,?)",(result["study"],result["sha256"],json.dumps(result,ensure_ascii=False,allow_nan=False))).lastrowid
+
+def _schema(db):
+    db.execute("CREATE TABLE IF NOT EXISTS research_runs (id INTEGER PRIMARY KEY, study TEXT, source_hash TEXT, result TEXT NOT NULL)")
+
+def _decode(raw):
+    try:return validate_aggregate(json.loads(raw))
+    except (ValueError,TypeError,KeyError):raise ValueError("Registre scientifique : agrégat invalide") from None
+
+def list_entries(path):
+    path=Path(path)
+    if not path.exists():return []
+    with sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_runs'").fetchone():return []
+        return [(id_,_decode(raw)) for id_,raw in db.execute("SELECT id,result FROM research_runs ORDER BY id DESC")]
 
 def list_runs(path):
-    with sqlite3.connect(path) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS research_runs (id INTEGER PRIMARY KEY, study TEXT, source_hash TEXT, result TEXT NOT NULL)")
-        return [json.loads(r[0]) for r in db.execute("SELECT result FROM research_runs ORDER BY id DESC")]
+    return [r for _,r in list_entries(path)]
+
+class ResearchAccess:
+    """Application role boundary for the Desktop; CLI remains OS-owner local."""
+    def __init__(self,path,auth,token):
+        self.path,self.auth,self.token=path,auth,token
+        self.check()
+    def check(self):
+        self.auth.teacher(self.token)
+    def runs(self):
+        self.check()
+        return list_runs(self.path)
+    def import_source(self,fn,path,**kwargs):
+        self.check()
+        if fn not in (metrology,pedagogy):raise ValueError("Import inconnu")
+        result=fn(path,**kwargs)
+        self.check()
+        return register(self.path,result)
+    def export(self,result,destination):
+        self.check()
+        from .research_report import export_pack
+        return export_pack(result,destination)

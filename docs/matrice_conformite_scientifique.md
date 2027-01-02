@@ -8,8 +8,8 @@
 | Transport PRO / commandes | Articles définissent COBS/CRC, bail et STOP ; diagnostic actuel ne prouve pas la conformité PRO entière | P1 : tests de contrat et sûreté |
 | Grille /100 | 5 dimensions, 17 sous-critères intégrés au noyau ; règles d'arbitrage disponibles | P2 : workflow de notation verrouillé avec correcteurs distincts |
 | Étude comparative | 60 dossiers explicitement générés/fictifs selon document ; calculs reproductibles ; efficacité réelle non établie par ce fichier | P0 : clarifier provenance et autorisations avant tout classement empirique |
-| Recherche Desktop | Import des formats historiques, registre SQLite agrégé, exports locaux et grille ; recette Qt réelle à effectuer | P1 |
-| Web local | Consultation agrégée loopback en lecture seule, sans accès matériel ; pas encore de réseau multi-utilisateur | P2 : API partagée, comptes et audit |
+| Recherche Desktop | Import des formats historiques, registre SQLite agrégé, exports locaux et grille ; recette Qt Linux automatisée réussie ; recette native macOS/Windows à effectuer | P1 |
+| Web local | Consultation agrégée loopback en lecture seule, identifiants stables, session locale et refus des agrégats non conformes, sans accès matériel ; pas encore de réseau multi-utilisateur | P2 : API partagée, comptes et audit |
 | Reproductibilité | Deux répertoires distincts, procédures et résultats reproductibles à partir de sources locales | P1 : artefact PRO d'origine, données autorisées et limites |
 | Publication | Aucune donnée individuelle dans Git ; versions historiques inconnues, aucune attribution rétroactive | P0 permanent |
 

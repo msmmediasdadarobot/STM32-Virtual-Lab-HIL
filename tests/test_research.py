@@ -27,9 +27,10 @@ class ResearchTests(unittest.TestCase):
         r=ancova(y,pre,group,["a","a","b","b","c","c","d","d"])
         self.assertAlmostEqual(r["effect"],5);self.assertEqual(r["df"],3)
     def test_aggregate_storage_export(self):
-        r={"study":"metrologie","source_kind":"synthetic_test","result_kind":"reproduced_calculation","sha256":"test","analysis_utc":"test","threshold_percent":.5,
-            "note":"<script>alert(1)</script>","metrics":{"Test":{"n":2,"unit":"Hz","bias":0,"rmse":0,"max_relative_percent":0}}}
+        from test_research_qualification import workbook
+        from stm32_hil.research import metrology
         with tempfile.TemporaryDirectory() as path:
+            r=metrology(workbook(Path(path)/"fixture.xlsx"),source_kind="synthetic_test")
             db=Path(path)/"test.sqlite3";register(db,r);self.assertEqual(list_runs(db),[r])
             export_pack(r,Path(path)/"export")
             self.assertNotIn("<script>",(Path(path)/"export/rapport.html").read_text())

@@ -888,7 +888,9 @@ class LabWindow(QtWidgets.QMainWindow):
     def open_research(self):
         if self.role!="TEACHER":return
         from .research_ui import ResearchDialog
-        try:ResearchDialog(self.auth,self.token,self.db_path,self).exec()
+        try:
+            dialog=ResearchDialog(self.auth,self.token,self.db_path,self)
+            dialog.exec();dialog.deleteLater()
         except Exception as exc:QtWidgets.QMessageBox.warning(self,"Recherche",str(exc))
 
     def open_pedagogy(self):
