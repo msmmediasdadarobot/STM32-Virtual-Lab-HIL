@@ -14,7 +14,7 @@ Les captures opérateur montrent, à 60 s simulées, consigne 50 °C, erreur fin
 
 ## Limites
 
-Aucun essai physique ni émulation cible de l'image 0.31.0 dans cette campagne.
+La campagne initiale ne comprenait pas d’essai physique ni d’émulation cible. Validation ultérieure opérateur sur macOS : HELLO/CAPS 0.31.0-universal-status, SAFE_IDLE, SAFE, buffer_busy=false, physical_outputs=false, g1_idle=true, qualified=false et lab_outputs_enabled=false. Les fonctions instrumentales de cette image restent à éprouver.
 Le statut interne n'est ni une mesure de tension ni une preuve d'isolation. Les
 anciens firmwares ne publient pas ces champs et restent compatibles avec leurs
 recettes historiques. ARM/START et les sorties générales restent verrouillés ;
