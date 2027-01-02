@@ -45,3 +45,7 @@ L'onglet **Suivi des TP** présente les 16 TP par étudiant selon les filtres É
 **Fiches TP** présente les objectifs, préparation, manipulations simulées, critères de référence, analyse et travail à rendre pour chaque TP01–TP16. Les essais matériels ne sont pas activés par cette page.
 
 Les groupes des sessions sont identifiés par leur libellé, indépendamment de la promotion : utiliser des libellés uniques par cohorte lorsqu'elles coexistent (ex. M1-2026-G1).
+
+## Carnets de TP
+
+Voir [Carnet de TP local](carnet_tp.md). Les carnets sont indépendants des tentatives d'évaluation ; aucune note n'en résulte automatiquement. La suppression d'un étudiant est également interdite si un carnet existe.

@@ -110,6 +110,9 @@ class LabWindow(QtWidgets.QMainWindow):
         self.pedagogy_button=QtWidgets.QPushButton("Évaluations")
         self.pedagogy_button.clicked.connect(self.open_pedagogy)
         line.addWidget(self.pedagogy_button)
+        self.notebook_button=QtWidgets.QPushButton("Carnet TP")
+        self.notebook_button.clicked.connect(self.open_notebook)
+        line.addWidget(self.notebook_button)
         self.status=label("CONFIGURED","heading"); line.addWidget(self.status)
         self.mode=QtWidgets.QComboBox(); self.mode.addItems(["SIMULATION","RÉEL — diagnostic"]); line.addWidget(self.mode)
         self.arm=QtWidgets.QPushButton("Armer"); self.start=QtWidgets.QPushButton("Démarrer"); self.start.setObjectName("primary")
@@ -449,6 +452,7 @@ class LabWindow(QtWidgets.QMainWindow):
         p=self.sim.profile
         self.status.setText(self.sim.state.value if sim else "Non qualifié · verrouillé")
         self.tp_list.setEnabled(sim and self.sim.state not in (State.ARMED,State.RUNNING))
+        self.notebook_button.setEnabled(sim and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING))
         self.arm.setEnabled(sim and self.sim.state in (State.SAFE,State.CONFIGURED))
         self.start.setEnabled(sim and self.sim.state==State.ARMED)
         self.stop.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
@@ -797,6 +801,26 @@ class LabWindow(QtWidgets.QMainWindow):
             review=AnalogReview(result,self,source_path=path)
         review.exec();review.deleteLater()
         self.add_log(f"ÉVALUATION HORS LIGNE · {result['profile']} · {result['source']} · {result['status']}")
+
+    def open_notebook(self):
+        from .notebook import NotebookStore
+        from .notebook_ui import choose_notebook,NotebookDialog
+        import sqlite3
+        if self.is_real() or self.worker is not None or self.sim.state in (State.ARMED,State.RUNNING):return
+        try:
+            path=self.db_path.with_name(self.db_path.stem+"-pedagogy.sqlite3")
+            store=NotebookStore(path);row=choose_notebook(self,store)
+            if row is None:return
+            dialog=NotebookDialog(store,row,self,allow_instruments=True,protected=(self.db_path,))
+            dialog.exec();profile=dialog.instrument_profile;dialog.deleteLater()
+            if profile and not self.is_real() and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING):
+                for i in range(self.tp_list.count()):
+                    if self.tp_list.item(i).data(QtCore.Qt.ItemDataRole.UserRole)==profile:
+                        self.tp_list.setCurrentRow(i)
+                        self.add_log("Carnet TP : instruments simulés sélectionnés ; armer et démarrer manuellement.")
+                        break
+        except (OSError,sqlite3.Error,ValueError) as exc:
+            QtWidgets.QMessageBox.warning(self,"Carnet TP",str(exc))
 
     def open_pedagogy(self):
         from .pedagogy_ui import PedagogyDialog

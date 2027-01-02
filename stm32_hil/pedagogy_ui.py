@@ -89,6 +89,7 @@ class PedagogyDialog(QtWidgets.QDialog):
         actions=QtWidgets.QHBoxLayout()
         button(actions,"CSV des résultats",self.csv)
         button(actions,"PDF individuel",self.pdf)
+        button(actions,"Travaux remis",self.open_inbox)
         layout.addLayout(actions)
         tabs.addTab(dashboard,"Tableau de bord")
         roster=QtWidgets.QWidget();l=QtWidgets.QVBoxLayout(roster)
@@ -130,6 +131,15 @@ class PedagogyDialog(QtWidgets.QDialog):
         self.roster_search.textChanged.connect(self.refresh_roster)
         for c in (self.roster_group,self.roster_promotion,self.roster_state):c.currentIndexChanged.connect(self.refresh_roster)
         self.refresh()
+
+    def open_inbox(self):
+        from .notebook import NotebookStore
+        from .notebook_ui import InboxDialog
+        try:
+            parent_db=getattr(self.parent(),"db_path",None)
+            d=InboxDialog(NotebookStore(self.register.path),self,protected=(parent_db,) if parent_db else ())
+            d.exec();d.deleteLater()
+        except (OSError,sqlite3.Error,ValueError) as exc:self.error(exc)
 
     def error(self,exc):
         self.feedback.setText(str(exc))

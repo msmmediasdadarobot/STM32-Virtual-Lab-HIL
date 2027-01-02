@@ -87,6 +87,14 @@ CREATE TABLE IF NOT EXISTS attempts(
 CREATE TABLE IF NOT EXISTS grade_reviews(
  id INTEGER PRIMARY KEY, attempt_id INTEGER NOT NULL REFERENCES attempts(id),
  reviewed_utc TEXT NOT NULL, grade REAL, reviewer TEXT NOT NULL, note TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notebooks(
+ id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id),
+ session_id INTEGER NOT NULL REFERENCES teaching_sessions(id),
+ state TEXT NOT NULL CHECK(state IN ('DRAFT','SUBMITTED','REVIEWED')),
+ content TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+ created_utc TEXT NOT NULL, updated_utc TEXT NOT NULL, submitted_utc TEXT,
+ reviewer TEXT, feedback TEXT, reviewed_utc TEXT,
+ UNIQUE(student_id,session_id));
 """
 
 class Register:
@@ -151,7 +159,8 @@ class Register:
         """Only unused records may be deleted; history is never cascaded."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM attempts WHERE student_id=? LIMIT 1",(student_id,)).fetchone():
+            if (db.execute("SELECT 1 FROM attempts WHERE student_id=? LIMIT 1",(student_id,)).fetchone() or
+                db.execute("SELECT 1 FROM notebooks WHERE student_id=? LIMIT 1",(student_id,)).fetchone()):
                 raise ValueError("Historique existant : archiver cet étudiant au lieu de le supprimer")
             if not db.execute("DELETE FROM students WHERE id=?",(student_id,)).rowcount:
                 raise ValueError("Étudiant inconnu")
