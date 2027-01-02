@@ -10,8 +10,19 @@ Dans **Évaluations → Étudiants**, ajouter un étudiant actif. Dans **Session
 2. Ouvrir **Carnet TP** dans l'en-tête, sélectionner l'étudiant et la session puis **Ouvrir / créer**.
 3. Renseigner quatre rubriques guidées : préparation, mesures/observations, analyse, conclusion/travail remis. Le compteur indique le nombre de rubriques renseignées, pas leur qualité.
 4. **Ouvrir les instruments** enregistre le brouillon et sélectionne le TP dans la simulation principale sans armer ni démarrer. Réaliser les manipulations manuellement, arrêter l'acquisition et ouvrir à nouveau le même carnet.
-5. **Enregistrer le brouillon** permet de reprendre le travail après fermeture de l'application. **Compte rendu PDF** exporte le contenu sauvegardé. Les mesures sont saisies manuellement ; aucun lien automatique avec une capture physique.
+5. **Enregistrer le brouillon** permet de reprendre le travail après fermeture de l'application. **Compte rendu PDF** exporte le contenu sauvegardé. Les observations et analyses restent saisies manuellement ; les mesures du modèle sont récupérées dans les conditions ci-dessous. Aucun lien automatique avec une capture physique.
 6. **Remettre** enregistre les quatre rubriques (toutes requises) et verrouille définitivement le contenu. La remise est locale, dans le même registre SQLite.
+
+## Captures et justificatifs
+
+1. Depuis un brouillon, cliquer sur **Ouvrir les instruments**. Le bouton supérieur affiche le code étudiant et le TP liés.
+2. Régler la consigne, armer et démarrer manuellement. Pour les TP09–TP16, exécuter le scénario adapté. Pour TP01, laisser le signal évoluer suffisamment longtemps pour observer plusieurs fronts.
+3. Cliquer sur **Arrêter** : la fenêtre temporelle de l'oscilloscope de référence est enregistrée dans le carnet lié, avant l'arrêt du modèle. Pour ajouter une autre consigne, armer, démarrer puis arrêter à nouveau.
+4. Cliquer sur le bouton **Carnet [code] · [TP]** pour retrouver ce brouillon. Dans **Mesures / pièces**, consulter l'aperçu du rapport, sélectionner une capture et exporter ses échantillons ou son tableau de scénario en CSV. Le PDF contient les chronogrammes, les indicateurs, les comparaisons numériques applicables et un extrait des tableaux longs. Une voie incomplète n'est pas mesurée et les écarts sont descriptifs.
+5. Utiliser **Ajouter image PNG / JPEG** pour joindre une photo ou une capture d'écran déclarative, et **Supprimer la pièce** pour retirer une pièce du brouillon. Limite : 16 pièces par carnet, 4 Mio chacune ; images normalisées en PNG, 1600 pixels au maximum par dimension après décodage.
+6. La commande **Délier**, la sélection d'un autre TP ou le passage en mode réel retire le lien ; quitter l'application ne déclenche pas de capture. Une remise verrouille également les pièces.
+
+La capture correspond à la fenêtre électrique visible ou au scénario simulé, et non à l'intégralité de la manipulation. Les fréquences et rapports cycliques sont estimés sur les échantillons ; certaines fenêtres ne permettent pas une estimation. Les graphiques conservent les extrema par colonne ; les données originales de la fenêtre restent exportables. Les références des scénarios sont celles du résultat exécuté et non d'une consigne éventuellement changée ensuite. Ni les images ni les mesures simulées ne constituent une preuve de résultat matériel.
 
 ## Suivre et consulter les remises
 

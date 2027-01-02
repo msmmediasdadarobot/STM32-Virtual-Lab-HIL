@@ -1,6 +1,7 @@
 """Carnet étudiant local et déclaratif, distinct des évaluations de captures."""
 import html
 import json
+import hashlib
 from .pedagogy import Register, clean, now, number, PROFILES, csv_safe
 import csv
 from pathlib import Path
@@ -119,6 +120,46 @@ class NotebookStore:
             rows=[dict(c) for c in db.execute("SELECT grade,reviewer,feedback,reviewed_utc FROM notebook_corrections WHERE notebook_id=? ORDER BY id DESC",(id_,))]
         if r["reviewer"]:rows.append(dict(r,grade=None))
         return rows
+
+    def evidence(self,id_,include_payload=False):
+        columns="*" if include_payload else "id,notebook_id,kind,title,created_utc,sha256"
+        with self.register.db() as db:
+            return [dict(r) for r in db.execute(f"SELECT {columns} FROM notebook_evidence WHERE notebook_id=? ORDER BY id",(id_,))]
+
+    def _edit_evidence(self,id_,revision,kind=None,title=None,payload=None,remove=None,profile=None):
+        from .notebook_capture import MAX_BYTES,MAX_ITEMS
+        with self.register.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            r=db.execute("SELECT n.*,t.profile FROM notebooks n JOIN teaching_sessions t ON t.id=n.session_id WHERE n.id=?",(id_,)).fetchone()
+            if not r or r["state"]!="DRAFT" or r["revision"]!=revision:
+                raise ValueError("Carnet verrouillé ou modifié : rouvrir le carnet")
+            self.check_pair(db,r["student_id"],r["session_id"])
+            if remove is not None:
+                if not db.execute("DELETE FROM notebook_evidence WHERE id=? AND notebook_id=?",(remove,id_)).rowcount:
+                    raise ValueError("Pièce inconnue")
+            else:
+                if profile is not None and r["profile"]!=profile:raise ValueError("TP différent du carnet")
+                if kind not in ("CAPTURE","IMAGE") or not payload or len(payload)>MAX_BYTES:raise ValueError("Pièce invalide ou trop volumineuse (4 Mio maximum)")
+                if db.execute("SELECT count(*) FROM notebook_evidence WHERE notebook_id=?",(id_,)).fetchone()[0]>=MAX_ITEMS:
+                    raise ValueError(f"Maximum de {MAX_ITEMS} pièces par carnet")
+                db.execute("INSERT INTO notebook_evidence(notebook_id,kind,title,created_utc,sha256,payload) VALUES(?,?,?,?,?,?)",
+                           (id_,kind,clean(title,"Titre"),now(),hashlib.sha256(payload).hexdigest(),payload))
+            db.execute("UPDATE notebooks SET revision=revision+1,updated_utc=? WHERE id=?",(now(),id_))
+        return self.get(id_)
+
+    def attach_simulation(self,id_,revision,sim,shot):
+        from .notebook_capture import capture_simulation
+        capture=capture_simulation(sim,shot)
+        payload=json.dumps(capture,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8")
+        return self._edit_evidence(id_,revision,"CAPTURE",f"{capture['profile']} — arrêt à {capture['duration']:.3g} s",payload,profile=capture["profile"])
+
+    def attach_image(self,id_,revision,title,png):
+        # GUI decodes a selected PNG/JPEG and re-encodes a bounded PNG; no paths are stored.
+        if not isinstance(png,bytes) or not png.startswith(b"\x89PNG\r\n\x1a\n"):raise ValueError("Image PNG normalisée requise")
+        return self._edit_evidence(id_,revision,"IMAGE",title,png)
+
+    def remove_evidence(self,id_,revision,evidence_id):
+        return self._edit_evidence(id_,revision,remove=evidence_id)
 
     def summary(self,student_id=None,session_id=None):
         rows=self.list(student_id=student_id,session_id=session_id)

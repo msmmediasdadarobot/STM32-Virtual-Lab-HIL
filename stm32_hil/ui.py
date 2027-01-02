@@ -93,6 +93,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.worker=None
         self.last_snapshot=None
         self.last_recorded=False
+        self.notebook_binding=None
         self._updating=False
         self.timer=QtCore.QTimer(self)
         self.timer.setInterval(50)
@@ -112,6 +113,10 @@ class LabWindow(QtWidgets.QMainWindow):
         line.addWidget(self.pedagogy_button)
         self.notebook_button=QtWidgets.QPushButton("Carnet TP")
         self.notebook_button.clicked.connect(self.open_notebook)
+        self.detach_notebook=QtWidgets.QPushButton("Délier")
+        self.detach_notebook.clicked.connect(self.clear_notebook_binding)
+        self.detach_notebook.hide()
+        line.addWidget(self.detach_notebook)
         line.addWidget(self.notebook_button)
         self.status=label("CONFIGURED","heading"); line.addWidget(self.status)
         self.mode=QtWidgets.QComboBox(); self.mode.addItems(["SIMULATION","RÉEL — diagnostic"]); line.addWidget(self.mode)
@@ -286,7 +291,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.mode.currentIndexChanged.connect(self.change_mode)
         self.arm.clicked.connect(self.arm_session)
         self.start.clicked.connect(self.start_session)
-        self.stop.clicked.connect(self.stop_session)
+        self.stop.clicked.connect(lambda: self.stop_session(capture=True))
         self.value.valueChanged.connect(self.change_value)
         self.pot.valueChanged.connect(self.change_pot)
         self.momentary.pressed.connect(lambda:self.set_momentary(True))
@@ -395,6 +400,7 @@ class LabWindow(QtWidgets.QMainWindow):
 
     def change_profile(self,item,old=None):
         if item is None: return
+        self.clear_notebook_binding()
         self.stop_session()
         self.sim.configure(self.catalog[item.data(QtCore.Qt.ItemDataRole.UserRole)])
         p=self.sim.profile
@@ -429,6 +435,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.update_controls(); self.redraw()
 
     def change_mode(self):
+        self.clear_notebook_binding()
         self.stop_session()
         self.sim.configure(self.sim.profile)
         self._updating=True
@@ -453,6 +460,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.status.setText(self.sim.state.value if sim else "Non qualifié · verrouillé")
         self.tp_list.setEnabled(sim and self.sim.state not in (State.ARMED,State.RUNNING))
         self.notebook_button.setEnabled(sim and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING))
+        self.detach_notebook.setEnabled(self.notebook_button.isEnabled())
         self.arm.setEnabled(sim and self.sim.state in (State.SAFE,State.CONFIGURED))
         self.start.setEnabled(sim and self.sim.state==State.ARMED)
         self.stop.setEnabled(sim and self.sim.state in (State.ARMED,State.RUNNING))
@@ -514,7 +522,7 @@ class LabWindow(QtWidgets.QMainWindow):
         self.sim.start(); self.timer.start(); self.add_log("Acquisition simulée démarrée")
         self.update_controls()
 
-    def stop_session(self):
+    def stop_session(self,capture=False):
         self.timer.stop()
         was_running=self.sim.state==State.RUNNING
         if was_running and not self.last_recorded:
@@ -526,10 +534,23 @@ class LabWindow(QtWidgets.QMainWindow):
                 self.add_log("Métadonnées de session enregistrées")
             except Exception as exc:
                 self.add_log(f"Erreur enregistrement : {exc}")
+        capture_error=None
+        if was_running and capture and self.notebook_binding and not self.is_real():
+            try:
+                store,row=self.notebook_binding
+                window=self.window.currentData() or None
+                shot=self.sim.snapshot(window_s=window,rate_hz=100000 if self.sim.profile.id in ("TP04","TP05","TP06","TP06S") else 20000)
+                row=store.attach_simulation(row["id"],row["revision"],self.sim,shot)
+                self.notebook_binding=(store,row)
+                self.add_log("Capture de simulation enregistrée dans le carnet lié.")
+            except Exception as exc:
+                self.add_log(f"Capture carnet non enregistrée : {exc}")
+                capture_error=str(exc)
         self.sim.stop()
         if was_running: self.add_log("Arrêt virtuel")
         self.update_controls()
         self.redraw()
+        if capture_error:QtWidgets.QMessageBox.warning(self,"Capture carnet",capture_error)
 
     def change_value(self,v):
         if self._updating or self.is_real(): return
@@ -802,6 +823,11 @@ class LabWindow(QtWidgets.QMainWindow):
         review.exec();review.deleteLater()
         self.add_log(f"ÉVALUATION HORS LIGNE · {result['profile']} · {result['source']} · {result['status']}")
 
+    def clear_notebook_binding(self):
+        self.notebook_binding=None
+        self.notebook_button.setText("Carnet TP")
+        self.detach_notebook.hide()
+
     def open_notebook(self):
         from .notebook import NotebookStore
         from .notebook_ui import choose_notebook,NotebookDialog
@@ -809,15 +835,22 @@ class LabWindow(QtWidgets.QMainWindow):
         if self.is_real() or self.worker is not None or self.sim.state in (State.ARMED,State.RUNNING):return
         try:
             path=self.db_path.with_name(self.db_path.stem+"-pedagogy.sqlite3")
-            store=NotebookStore(path);row=choose_notebook(self,store)
+            store=NotebookStore(path)
+            if self.notebook_binding:
+                row=store.get(self.notebook_binding[1]["id"])
+            else:row=choose_notebook(self,store)
             if row is None:return
             dialog=NotebookDialog(store,row,self,allow_instruments=True,protected=(self.db_path,))
-            dialog.exec();profile=dialog.instrument_profile;dialog.deleteLater()
+            dialog.exec();profile=dialog.instrument_profile;row=dialog.row;dialog.deleteLater()
+            self.clear_notebook_binding()
             if profile and not self.is_real() and self.worker is None and self.sim.state not in (State.ARMED,State.RUNNING):
                 for i in range(self.tp_list.count()):
                     if self.tp_list.item(i).data(QtCore.Qt.ItemDataRole.UserRole)==profile:
                         self.tp_list.setCurrentRow(i)
-                        self.add_log("Carnet TP : instruments simulés sélectionnés ; armer et démarrer manuellement.")
+                        self.notebook_binding=(store,row)
+                        self.notebook_button.setText(f"Carnet {row['code']} · {profile}")
+                        self.detach_notebook.show()
+                        self.add_log("Carnet lié : armer, démarrer, puis Arrêter pour enregistrer automatiquement la fenêtre simulée.")
                         break
         except (OSError,sqlite3.Error,ValueError) as exc:
             QtWidgets.QMessageBox.warning(self,"Carnet TP",str(exc))

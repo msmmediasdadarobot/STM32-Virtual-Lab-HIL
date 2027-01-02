@@ -97,3 +97,22 @@ def test_single_stlink_preselected_and_real_import(app,tmp_path,monkeypatch):
     win.real_import.click()
     assert "CAPTURE IMPORTÉE" in win.real_log.toPlainText()
     win.close()
+
+def test_linked_notebook_capture_on_explicit_stop(app,tmp_path):
+    from stm32_hil.notebook import NotebookStore
+    win=LabWindow(tmp_path/"main.sqlite3")
+    store=NotebookStore(tmp_path/"main-pedagogy.sqlite3")
+    sid=store.register.add_student("E1","Test","G1","2027")
+    tid=store.register.add_session("Atelier","TP06","G1")
+    row=store.open(sid,tid)
+    win.notebook_binding=(store,row)
+    win.arm.click();win.start.click();win.on_tick();win.stop.click()
+    assert len(store.evidence(row["id"]))==1
+    assert win.sim.state==State.SAFE
+    win.arm.click();win.start.click();win.on_tick();win.stop.click()
+    assert len(store.evidence(row["id"]))==2
+    win.arm.click();win.start.click();win.on_tick()
+    win.mode.setCurrentIndex(1)
+    assert win.notebook_binding is None
+    assert len(store.evidence(row["id"]))==2
+    win.close()

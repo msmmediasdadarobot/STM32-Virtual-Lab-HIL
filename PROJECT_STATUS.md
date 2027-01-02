@@ -1,4 +1,4 @@
-# État de développement — application PC 0.41.0
+# État de développement — application PC 0.42.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -51,7 +51,7 @@
 | L3 — registre pédagogique local | v0.38.0 PC : étudiants, sessions, historique des tentatives, revue manuelle et notes, CSV/PDF ; essais du moteur réussis, recette graphique et PDF à effectuer. |
 | L3 — formulaires pédagogiques | v0.38.1 PC : enregistrement avant fermeture, validation visible, sélection et actualisation immédiates ; ajout de deux étudiants confirmé visuellement sur macOS ; persistance et sessions à confirmer. |
 | L3 — gestion collective et suivi pédagogique | v0.39.0 PC : import CSV/XLSX, archivage, filtres, 16 fiches, relevé descriptif par TP ; import de deux étudiants et affichage du suivi et de la fiche TP01 confirmés sur macOS. |
-| L3 — carnet de TP local | v0.41.0 PC : brouillons, parcours guidé, accès à la simulation, remise verrouillée, onglet Rapports remis, correction manuelle historisée et PDF ; suivi indépendant du HIL ; recette graphique 0.41 à effectuer. |
+| L3 — carnet de TP local | v0.42.0 PC : brouillons, parcours guidé, accès à la simulation, remise verrouillée, onglet Rapports remis, correction manuelle historisée, captures de simulation et pièces images, PDF illustré, suivi indépendant du HIL ; recette graphique 0.42 à effectuer. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.

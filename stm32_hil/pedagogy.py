@@ -100,6 +100,11 @@ CREATE TABLE IF NOT EXISTS notebook_corrections(
  grade REAL NOT NULL CHECK(grade>=0 AND grade<=20),
  reviewer TEXT NOT NULL, feedback TEXT NOT NULL, reviewed_utc TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS notebook_corrections_by_notebook ON notebook_corrections(notebook_id,id);
+CREATE TABLE IF NOT EXISTS notebook_evidence(
+ id INTEGER PRIMARY KEY, notebook_id INTEGER NOT NULL REFERENCES notebooks(id),
+ kind TEXT NOT NULL CHECK(kind IN ('CAPTURE','IMAGE')),
+ title TEXT NOT NULL, created_utc TEXT NOT NULL, sha256 TEXT NOT NULL, payload BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS notebook_evidence_by_notebook ON notebook_evidence(notebook_id,id);
 """
 
 class Register:
