@@ -29,11 +29,11 @@ def edit_form(r,csrf,content=None,revision=None,error=""):
             +'<div class="sim-actions"><button name="action" value="save">Enregistrer le brouillon</button>'
             +'<button name="action" value="submit">Remettre le carnet</button></div></form>')
 
-def evidence_list(r,items,csrf,editable):
+def evidence_list(r,items,csrf,editable,*,base="/student/notebook"):
     b='<section><h2>Pièces justificatives</h2>'
     if not items:b+='<p>Aucune pièce jointe.</p>'
     for item in items:
-        url=f'/student/notebook/{r["id"]}/evidence/{item["id"]}'
+        url=f'{base}/{r["id"]}/evidence/{item["id"]}'
         b+=f'<article class="student-card"><h3>{e(item["title"])}</h3><p>{"Capture simulée" if item["kind"]=="CAPTURE" else "Image fournie (origine non authentifiée)"} · {e(item["created_utc"])}</p><a href="{url}">Consulter</a> · <a href="{url}/download">Télécharger</a>'
         if editable:
             b+=(f'<form method="post" action="/student/notebook/{r["id"]}">'+hidden("csrf",csrf)+hidden("revision",r["revision"])+hidden("evidence",item["id"])
@@ -42,24 +42,24 @@ def evidence_list(r,items,csrf,editable):
     if editable:b+=f'<p><a class="student-action" href="/student/sim/{r["profile"]}">Simuler et joindre une capture</a></p>'
     return b+'</section>'
 
-def view(r,items,csrf,editable,content=None,revision=None,error=""):
+def view(r,items,csrf,editable,content=None,revision=None,error="",*,base="/student/notebook",readonly_message="Carnet en lecture seule : remis ou séance non affectée actuellement."):
     b=f'<section><h2>{e(r["label"])}</h2><p>{e(r["profile"])} · État : {e(r["state"])} · Révision {r["revision"]}</p>'
     if r["grade"] is not None:b+=f'<p>Note manuelle : {r["grade"]:g}/20</p>'
     if editable:b+=edit_form(r,csrf,content,revision,error)
     else:
         if error:b+=f'<p class="error" role="alert">{e(error)}</p>'
         b+=''.join(f'<h3>{e(label)}</h3><p class="student-preserve">{e(r["content"][key]) or "—"}</p>' for key,label in FIELDS)
-        b+='<p class="student-muted">Carnet en lecture seule : remis ou séance non affectée actuellement.</p>'
+        b+=f'<p class="student-muted">{e(readonly_message)}</p>'
     if r["feedback"]:b+=f'<h3>Retour pédagogique</h3><p class="student-preserve">{e(r["feedback"])}</p>'
-    return b+'</section>'+evidence_list(r,items,csrf,editable)
+    return b+'</section>'+evidence_list(r,items,csrf,editable,base=base)
 
 def verify_item(item):
     if hashlib.sha256(item["payload"]).hexdigest()!=item["sha256"]:raise ValueError("L’empreinte de la pièce ne correspond pas")
     return item
 
-def evidence_view(r,item):
+def evidence_view(r,item,*,base="/student/notebook"):
     verify_item(item)
-    url=f'/student/notebook/{r["id"]}/evidence/{item["id"]}/download'
+    url=f'{base}/{r["id"]}/evidence/{item["id"]}/download'
     b=f'<section><h2>{e(item["title"])}</h2><p>SHA-256 : {e(item["sha256"])}</p><p><a href="{url}">Télécharger la pièce</a></p>'
     if item["kind"]=="IMAGE":
         return b+'<p>Image fournie dans Desktop. Origine non authentifiée.</p></section>'

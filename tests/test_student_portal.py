@@ -4,6 +4,7 @@ from threading import Thread
 from urllib.parse import urlencode
 from html.parser import HTMLParser
 import re,json,hashlib
+from stm32_hil import __version__
 from stm32_hil.web_simulation import defaults
 from stm32_hil.auth import AuthStore
 from stm32_hil.pedagogy import Register, PROFILES
@@ -61,7 +62,7 @@ def test_student_read_only_portal(tmp_path):
         student=login("student1","student-password")
         teacher=login("teacher","teacher-password")
         status,headers,home=req(cookie=student)
-        assert status==200 and "0.49.0" in home and "Student &lt;script&gt;" in home
+        assert status==200 and __version__ in home and "Student &lt;script&gt;" in home
         assert "Other group secret" not in home and "Other student" not in home
         assert f"/student/session/{private}" in Links(home).paths and f"/student/session/{empty}" in Links(home).paths
         assert "Cache-Control" in headers and "default-src 'none'" in headers["Content-Security-Policy"]
@@ -85,7 +86,7 @@ def test_student_read_only_portal(tmp_path):
         code,_,error=req("/student/sim/TP06",student,{**fields,"value":"99"})
         assert code==400 and "hors plage" in error
         code,heads,capture=req("/student/sim/TP06",student,{**fields,"action":"csv"})
-        assert code==200 and heads["Content-Type"].startswith("text/csv") and "SYNTHETIC,0.49.0,TP06" in capture
+        assert code==200 and heads["Content-Type"].startswith("text/csv") and f"SYNTHETIC,{__version__},TP06" in capture
         assert req("/student/sim/TP06",teacher,fields)[0]==403
         assert req(f"/student/session/{other}",student)[0]==404
         assert req("/student/session/9999999999999999999",student)[0]==404
@@ -125,7 +126,7 @@ def test_student_read_only_portal(tmp_path):
         assert req("/student/sim/TP01",student,simfields)[0]==303
         item=store.evidence(nid,True)[0];capture=json.loads(item["payload"])
         assert capture["source"]=="SIMULATION_REFERENCE" and capture["execution"]["classification"]=="SYNTHETIC"
-        assert capture["execution"]["version"]=="0.49.0" and capture["execution"]["configuration"]==defaults("TP01")
+        assert capture["execution"]["version"]==__version__ and capture["execution"]["configuration"]==defaults("TP01")
         assert hashlib.sha256(item["payload"]).hexdigest()==item["sha256"]
         assert req("/student/sim/TP01",student,simfields)[0]==400  # stale/replay
         url=f"{path}/evidence/{item['id']}"

@@ -1,2 +1,2 @@
 """STM32 Virtual Lab HIL."""
-__version__ = "0.49.0"
+__version__ = "0.50.0"

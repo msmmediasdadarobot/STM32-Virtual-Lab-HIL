@@ -11,7 +11,7 @@ from .scientific_review import ScientificReview,CRITERIA
 from .access import NotebookAccess,RegisterAccess
 from .student_portal import render as render_student
 from . import __version__
-from . import web_simulation,web_notebook
+from . import web_simulation,web_notebook,teacher_portal
 import re
 
 COOKIE="nucleolab_portal"
@@ -107,15 +107,33 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
             self.send_page("NucleoLab · Portail local",self.logout_form(csrf)+self.password_form(csrf,message),400)
         def logout_form(self,csrf):
             return '<form method="post" action="/logout">'+_hidden("csrf",csrf)+'<button>Déconnexion</button></form>'
+        def science_view(self,token):
+            c=reviews.coordinator(accounts,token);rows=c.cases()
+            body='<section><h2>Coordination scientifique</h2><p>Créer et attribuer les dossiers dans Desktop. Consultation commune du registre.</p>'+_table(["Étude","Dossier","État","Final /100"],[(x["study"],x["code"],x["state"],x["final"]) for x in rows])+'</section>'
+            for study in sorted({x["study"] for x in rows}):
+                a=c.aggregate(study);body+=f'<section><h2>{escape(study)}</h2>'+_table(["Paires","ICC(A,1)","Kappa linéaire"],[(a["n_pairs"],a["icc_a1"],a["linear_weighted_kappa"])])+'<small>Estimations descriptives, sans IC.</small></section>'
+            return body
+        def attachment(self,notebook,match,base):
+            try:
+                nid=web_notebook.bounded_id(match[1]);eid=web_notebook.bounded_id(match[2])
+                row=notebook.get(nid);item=web_notebook.verify_item(notebook.evidence_item(nid,eid))
+            except ValueError:self.send_error(404);return None
+            if match[3]:
+                raw=item["payload"];ext="json" if item["kind"]=="CAPTURE" else "png"
+                self.send_response(200);self.send_header("Content-Type","application/octet-stream")
+                self.send_header("Content-Disposition",f'attachment; filename="NucleoLab-piece-{eid}.{ext}"')
+                self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return None
+            return f'<p><a href="{base}/{nid}">← Retour au carnet</a></p>'+web_notebook.evidence_view(row,item,base=base)
         def do_GET(self):
             if not self.valid_host():self.send_error(403);return
-            if self.path!="/" and not self.path.startswith("/student/"):self.send_error(404);return
+            teacher_route=self.path.startswith("/teacher/")
+            if self.path!="/" and not self.path.startswith("/student/") and not teacher_route:self.send_error(404);return
             try:realm,token,csrf,r=sessions.get(self.sid())
             except ValueError:
                 if self.path=="/":self.login_page()
                 else:self.send_error(403)
                 return
-            if self.path!="/" and (realm!="regular" or r["role"]!="STUDENT" or r["must_change"]):
+            if self.path!="/" and (realm!="regular" or r["role"]!=("TEACHER" if teacher_route else "STUDENT") or r["must_change"]):
                 self.send_error(403);return
             body=self.logout_form(csrf)
             try:
@@ -134,10 +152,40 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                         else:body+=f'<p>Correction verrouillée : {a["own_score"]}/100</p>'
                         body+='</section>'
                 elif r["role"]=="TEACHER":
-                    c=reviews.coordinator(accounts,token);rows=c.cases()
-                    body+='<section><h2>Coordination scientifique</h2><p>Créer et attribuer les dossiers dans Desktop. Consultation commune du registre.</p>'+_table(["Étude","Dossier","État","Final /100"],[(x["study"],x["code"],x["state"],x["final"]) for x in rows])+'</section>'
-                    for study in sorted({x["study"] for x in rows}):
-                        a=c.aggregate(study);body+=f'<section><h2>{escape(study)}</h2>'+_table(["Paires","ICC(A,1)","Kappa linéaire"],[(a["n_pairs"],a["icc_a1"],a["linear_weighted_kappa"])])+'<small>Estimations descriptives, sans IC.</small></section>'
+                    access=RegisterAccess(account_database,accounts,token);notebook=NotebookAccess(account_database,accounts,token)
+                    path,sep,query=self.path.partition("?")
+                    body+=teacher_portal.nav(path,access)
+                    if path=="/":
+                        body+=teacher_portal.dashboard(access,notebook)+self.science_view(token)
+                    elif path=="/teacher/science" and not sep:body+=self.science_view(token)
+                    elif path=="/teacher/sessions" and not sep:body+=teacher_portal.sessions_page(access,notebook)
+                    elif path in ("/teacher/notebooks","/teacher/notebooks/export"):
+                        try:
+                            if path.endswith("/export"):
+                                raw=teacher_portal.export_csv(query,access,notebook)
+                                self.send_response(200);self.send_header("Content-Type","text/csv; charset=utf-8")
+                                self.send_header("Content-Disposition",'attachment; filename="NucleoLab-carnets-remis.csv"')
+                                self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
+                            body+=teacher_portal.notebooks_page(query,access,notebook)
+                        except (ValueError,UnicodeError):
+                            self.send_page("NucleoLab · Espace enseignant",body+'<p class="error" role="alert">Filtres invalides. <a href="/teacher/notebooks">Réinitialiser</a>.</p>',400);return
+                    elif not sep:
+                        item_match=re.fullmatch(r"/teacher/notebook/([0-9]{1,19})/evidence/([0-9]{1,19})(/download)?",path)
+                        match=re.fullmatch(r"/teacher/notebook/([0-9]{1,19})",path)
+                        session_match=re.fullmatch(r"/teacher/session/([0-9]{1,19})",path)
+                        if item_match:
+                            detail=self.attachment(notebook,item_match,teacher_portal.DETAIL)
+                            if detail is None:return
+                            body+=detail
+                        elif match:
+                            try:row=notebook.get(web_notebook.bounded_id(match[1]))
+                            except ValueError:self.send_error(404);return
+                            body+=teacher_portal.notebook_page(row,notebook,csrf)
+                        elif session_match:
+                            try:body+=teacher_portal.session_page(web_notebook.bounded_id(session_match[1]),access,notebook)
+                            except (ValueError,LookupError):self.send_error(404);return
+                        else:self.send_error(404);return
+                    else:self.send_error(404);return
                 else:
                     access=RegisterAccess(account_database,accounts,token);notebook=NotebookAccess(account_database,accounts,token)
                     try:
@@ -146,16 +194,9 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                         else:
                             item_match=re.fullmatch(r"/student/notebook/([0-9]{1,19})/evidence/([0-9]{1,19})(/download)?",self.path)
                             if item_match:
-                                nid=web_notebook.bounded_id(item_match[1]);eid=web_notebook.bounded_id(item_match[2])
-                                try:
-                                    row=notebook.get(nid);item=web_notebook.verify_item(notebook.evidence_item(nid,eid))
-                                except ValueError:self.send_error(404);return
-                                if item_match[3]:
-                                    raw=item["payload"];ext="json" if item["kind"]=="CAPTURE" else "png"
-                                    self.send_response(200);self.send_header("Content-Type","application/octet-stream")
-                                    self.send_header("Content-Disposition",f'attachment; filename="NucleoLab-piece-{eid}.{ext}"')
-                                    self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
-                                body+=f'<p><a href="/student/notebook/{nid}">← Retour au carnet</a></p>'+web_notebook.evidence_view(row,item)
+                                detail=self.attachment(notebook,item_match,"/student/notebook")
+                                if detail is None:return
+                                body+=detail
                             else:body+=render_student(self.path,access,notebook,csrf)
                     except LookupError:self.send_error(404);return
                     except PermissionError:self.send_error(403);return
@@ -167,7 +208,7 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                 self.send_error(403);return
             try:
                 n=int(self.headers.get("Content-Length","0"))
-                max_body=1_048_576 if re.fullmatch(r"/student/notebook/[0-9]{1,19}",self.path) else MAX_BODY
+                max_body=1_048_576 if re.fullmatch(r"/(?:student/notebook/[0-9]{1,19}|teacher/notebook/[0-9]{1,19}/correct)",self.path) else MAX_BODY
                 if not 0<n<=max_body or self.headers.get("Content-Type","").split(";")[0]!="application/x-www-form-urlencoded":raise ValueError()
                 fields=parse_qs(self.rfile.read(n).decode("utf-8"),strict_parsing=True,max_num_fields=32,keep_blank_values=True,errors="strict")
                 if any(len(x)!=1 for x in fields.values()):raise ValueError()
@@ -200,6 +241,29 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                             self.password_error(csrf,reason+". Réessayez.");return
                         raise
                     sessions.drop(self.sid());self.redirect(clear=True);return
+                if self.path.startswith("/teacher/"):
+                    if realm!="regular" or r["role"]!="TEACHER" or r["must_change"]:
+                        self.send_error(403);return
+                    match=re.fullmatch(r"/teacher/notebook/([0-9]{1,19})/correct",self.path)
+                    if not match:self.send_error(404);return
+                    access=RegisterAccess(account_database,accounts,token);notebook=NotebookAccess(account_database,accounts,token)
+                    try:
+                        nid=web_notebook.bounded_id(match[1]);row=notebook.get(nid)
+                    except ValueError:self.send_error(404);return
+                    if set(f)!={"revision","grade","feedback","confirm"} or f["confirm"]!="1":
+                        self.send_error(400,"Confirmation et champs de correction requis");return
+                    revision=web_notebook.bounded_id(f["revision"],zero=True)
+                    path=f"/teacher/notebook/{nid}"
+                    try:
+                        if revision!=row["revision"]:raise ValueError("Révision obsolète.")
+                        grade=teacher_portal.correction_value(f["grade"])
+                        notebook.correct(nid,revision,r["username"],f["feedback"],grade)
+                    except ValueError as exc:
+                        current=notebook.get(nid);conflict=current["revision"]!=revision
+                        body=self.logout_form(csrf)+teacher_portal.nav(path,access)
+                        body+=teacher_portal.notebook_page(current,notebook,csrf,error=str(exc),attempted=f,conflict=conflict)
+                        self.send_page("NucleoLab · Correction",body,409 if conflict else 400);return
+                    self.redirect(location=path);return
                 if self.path.startswith("/student/notebook/"):
                     if realm!="regular" or r["role"]!="STUDENT" or r["must_change"]:
                         self.send_error(403);return

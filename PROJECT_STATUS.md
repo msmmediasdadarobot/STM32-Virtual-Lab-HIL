@@ -1,4 +1,4 @@
-# État de développement — application PC 0.49.0
+# État de développement — application PC 0.50.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -81,3 +81,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 **0.48.0 —** Simulation Web des 16 TP de référence par captures indépendantes avec le moteur commun ; paramètres, scénarios, tracés, mesures d’échantillons et CSV synthétique. Aucune exécution du firmware étudiant ni commande matérielle ; ateliers supplémentaires conservés dans Desktop.
 
 **0.49.0 —** Carnets Web partagés avec Desktop : création par séance, rédaction, révisions, remise, pièces simulées avec provenance et empreinte, consultation et téléchargement ; correction manuelle via Desktop.
+
+**0.50.0 —** Espace enseignant Web : tableau de bord, suivi des séances et groupes, remises individuelles, consultation des preuves, corrections manuelles historisées et relevé CSV filtré dans les services communs. Brouillons privés ; registre de recherche et notes HIL distincts. [Recette](docs/recette_enseignant_web_050.md) · [Contrôle qualité](reports/controle_qualite_0.50.0.md).
