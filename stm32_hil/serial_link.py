@@ -163,6 +163,11 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=F
         from serial import Serial
         serial_factory=Serial
     report={"requested":count,"completed":0,"hil":None,"pulses":[],"error":None,"stop_ack":False,"hello_attempts":0}
+    if tp02:
+        from datetime import datetime, timezone
+        from . import __version__
+        report.update(kind="tp02_protected_pulse", application=__version__,port=port,
+                      protection_operator_confirmed=protected_verified,started_utc=datetime.now(timezone.utc).isoformat())
     seq=0;previous=None
     def exchange(link,kind,payload=None):
         nonlocal seq,previous
@@ -277,6 +282,7 @@ def led_test(port, *, count=3, serial_factory=None, delay=.8, timeout=2.0, pwm=F
     except (OSError,ValueError,TimeoutError) as exc:
         report["error"]=str(exc)+(f"; {report['error']}" if report["error"] else "")
     if tp02:
+        report["finished_utc"]=datetime.now(timezone.utc).isoformat()
         expected=[0,1,0]
         observed=[x["d1"] for x in report.get("observations",[])]
         report["tp02_observation"]="CONFORME_AUX_3_LECTURES" if (observed==expected and report["completed"]==1 and not report["error"] and report["stop_ack"]) else "INCONCLUSIF_OU_NON_CONFORME"

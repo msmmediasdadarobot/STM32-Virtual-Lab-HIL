@@ -1,6 +1,6 @@
 # STM32 Virtual Lab HIL
 
-Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.45.0 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
+Laboratoire virtuel pédagogique pour deux cartes NUCLEO-L476RG : DUT (code étudiant) et HIL (interface d'acquisition et de stimulation). Application PC 0.45.1 : catalogue de 16 TP de référence, ultrason, servo, PID thermique et ordonnanceur pédagogique, acquisition DMA et communications UART/I²C/SPI modélisées, circuit RC, thermostat, encodeur A/B, atelier servomoteur, moteur DC dynamique, générateur analogique configurable en simulation, composants virtuels et espace instruments réels distinct, firmware diagnostic universel 0.31.0 (état interne SAFE/FAULT accessible en lecture seule).
 
 [Rapport de recette physique 0.31](reports/recette_physique_universelle_031.md) · [Interface protégée TP02](docs/interface_protegee_tp02.md).
 
@@ -173,3 +173,7 @@ Ouvrir l’URL locale temporaire affichée dans le terminal ; ne pas la partager
 ### Recherche prospective (0.45.0)
 
 Dans Recherche scientifique, ouvrir **Protocoles prospectifs** pour enregistrer avant collecte un protocole local (code, domaine, SHA-256) puis référencer une autorisation. Le registre est distinct des notes officielles ; aucune donnée individuelle ni document source n’est copié. Une empreinte d’autorisation ne certifie pas sa validité. Voir [recette 0.45](docs/recette_recherche_045.md).
+
+### Qualification matérielle 0.45.1
+
+[Procédure H0–H3](docs/qualification_materielle_0451.md) · [Déclaration du responsable](reports/attestation_responsable_2027-01-02.md). Le préflight HELLO/CAPS est en lecture seule ; le consolidateur TP02 vérifie uniquement la cohérence des preuves. Aucun déverrouillage ni reflashage requis.
