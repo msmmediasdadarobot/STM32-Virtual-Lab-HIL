@@ -18,7 +18,6 @@ def test_portal_workflow(tmp_path):
     reg.add_session("Other group session","TP02","G2",15,2)
     auth=AuthStore(adb);auth.bootstrap("prof","teacher-password");token=auth.login("prof","teacher-password")
     auth.provision_student(token,sid,"student","temporary-password")
-    st=auth.login("student","temporary-password");auth.change_password(st,"temporary-password","student-password")
     science=ScientificReview(db);coordinator=science.coordinator(auth,token)
     path=tmp_path/"sample";path.write_text("synthetic anonymous")
     studies=StudyAccess(db,auth,token);studies.register("STUDY-01","pedagogie",path);studies.record_authorization("STUDY-01",path)
@@ -33,7 +32,8 @@ def test_portal_workflow(tmp_path):
         if cookie:headers["Cookie"]=cookie
         if host:headers["Host"]=host
         if method=="POST":
-            headers["Content-Type"]="application/x-www-form-urlencoded";headers["Origin"]=origin_value
+            headers["Content-Type"]="application/x-www-form-urlencoded"
+            if origin_value is not None:headers["Origin"]=origin_value
         try:
             c.request(method,url,urlencode(fields) if fields is not None else None,headers)
             r=c.getresponse();return r.status,dict(r.getheaders()),r.read().decode()
@@ -46,10 +46,21 @@ def test_portal_workflow(tmp_path):
         status,_,body=req(cookie=cookie);assert status==200
         return re.search('name="csrf" value="([^"]+)"',body)[1],body
     try:
+        status, headers, _ = req()
+        assert status == 200 and headers["Referrer-Policy"] == "same-origin"
         assert req(host="evil.example")[0]==403
+        for invalid_origin in ("null", None, "https://evil.example"):
+            assert req("POST","/login",{"realm":"regular","login":"student","password":"student-password"},origin_value=invalid_origin)[0]==403
         assert req("POST","/login",{"realm":"reviewer","login":"review0","password":"reviewer-password"},origin_value="https://evil.example")[0]==403
         a=login("reviewer","review0","reviewer-password");b=login("reviewer","review1","reviewer-password")
-        c=login("reviewer","review2","reviewer-password");teacher=login("regular","prof","teacher-password");student=login("regular","student","student-password")
+        c=login("reviewer","review2","reviewer-password");teacher=login("regular","prof","teacher-password")
+        temporary=login("regular","student","temporary-password")
+        temp_cs,temp_body=csrf(temporary)
+        assert "Changer le mot de passe temporaire" in temp_body and "Mes séances" not in temp_body
+        assert req("POST","/password",{"csrf":temp_cs,"old":"temporary-password","new":"student-password"},temporary)[0]==303
+        assert "Mes séances" not in req(cookie=temporary)[2]
+        assert req("POST","/login",{"realm":"regular","login":"student","password":"temporary-password"})[0]==403
+        student=login("regular","student","student-password")
         ac,body=csrf(a);bc,_=csrf(b)
         assert "ANON-01" in body and "STUDY-01" not in body and "Private student session" not in body
         assert "ANON-01" not in csrf(c)[1]

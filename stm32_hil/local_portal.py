@@ -63,7 +63,10 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
         def setup(self):
             super().setup();self.connection.settimeout(10)
         def end_headers(self):
-            self.send_header("Cache-Control","no-store");self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("Cache-Control","no-store")
+            # Native browser POST forms need a non-opaque same-origin Origin.
+            # "no-referrer" can cause Chromium to send Origin: null.
+            self.send_header("Referrer-Policy","same-origin")
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             super().end_headers()
@@ -119,7 +122,8 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
             except (ValueError,sqlite3.Error):self.send_error(403)
         def do_POST(self):
             expected=f'{"https" if tls else "http"}://{bind}:{self.server.server_port}'
-            if not self.valid_host() or self.headers.get("Origin")!=expected:self.send_error(403);return
+            if not self.valid_host() or self.headers.get("Origin")!=expected:
+                self.send_error(403);return
             try:
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BODY or self.headers.get("Content-Type","").split(";")[0]!="application/x-www-form-urlencoded":raise ValueError()

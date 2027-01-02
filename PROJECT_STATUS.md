@@ -1,4 +1,4 @@
-# État de développement — application PC 0.46.0
+# État de développement — application PC 0.46.1
 
 | Sous-ensemble | État |
 |---|---|
@@ -71,3 +71,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 [Qualification matérielle 0.45.1](docs/qualification_materielle_0451.md) · [Contrôle qualité](reports/controle_qualite_0.45.1.md).
 
 [Recette hybride 0.46.0](docs/recette_hybride_046.md) · [Contrôle qualité](reports/controle_qualite_0.46.0.md).
+
+**0.46.1 —** Correctif ciblé des formulaires Web natifs (origine exacte strictement vérifiée). Aucune modification des données, du firmware ni du catalogue de TP.
