@@ -11,6 +11,8 @@ from .scientific_review import ScientificReview,CRITERIA
 from .access import NotebookAccess,RegisterAccess
 from .student_portal import render as render_student
 from . import __version__
+from . import web_simulation
+import re
 
 COOKIE="nucleolab_portal"
 MAX_BODY=16384
@@ -19,6 +21,7 @@ def _html(title,body):
     return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(title)}</title><style>
     *{{box-sizing:border-box}}body{{font:16px system-ui;color:#e2edf3;background:#10202c;margin:0}}main{{max-width:1000px;margin:auto;padding:24px}}header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}section{{background:#1b3342;padding:20px;border:1px solid #375367;border-radius:12px;margin:16px 0}}h1{{font-size:26px}}h2{{font-size:20px}}label{{display:block;margin:12px 0}}input,select,button{{color:inherit;font:inherit;border-radius:6px;border:1px solid #7790a1;background:#132937;padding:9px;max-width:100%}}button{{background:#126c6a;cursor:pointer}}table{{width:100%;border-collapse:collapse}}td,th{{padding:9px;text-align:left;border-bottom:1px solid #496171}}small{{overflow-wrap:anywhere;color:#c1d4de}}p{{line-height:1.5}}fieldset{{border:1px solid #627d90;margin:15px 0}}.error{{color:#ffd29a}}a{{color:#76e3de}}
     .student-nav{{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}}.student-nav a,.student-action{{display:inline-block;text-decoration:none;border:1px solid #547286;border-radius:7px;padding:10px 14px}}.student-nav a[aria-current=page],.student-action{{background:#126c6a;color:#fff;border-color:#36aaa1}}a:focus-visible,button:focus-visible{{outline:3px solid #f6cd75;outline-offset:3px}}.student-intro{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}.student-intro h2{{margin:4px 0}}.student-muted{{color:#bdd1dc;font-size:14px}}.student-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}}.student-metrics{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:12px}}.student-card{{border:1px solid #375367;background:#142a38;border-radius:10px;padding:16px;overflow-wrap:anywhere}}.student-card h3{{margin:12px 0 8px}}.student-card strong{{display:block;font-size:30px;color:#76e3de;margin-top:8px}}.student-tag{{display:inline-block;background:#244858;color:#b5e7e5;border-radius:5px;padding:5px 8px;font-size:13px}}.student-sheet h3{{margin-top:24px}}.student-preserve{{white-space:pre-wrap;overflow-wrap:anywhere}}.table-scroll{{overflow-x:auto}}footer{{margin-top:24px;color:#b7cad5;font-size:13px}}@media(max-width:600px){{main{{padding:14px}}section{{padding:14px}}}}@media print{{body,section,.student-card{{background:white;color:black}}.student-nav,form,footer{{display:none}}a,.student-muted{{color:#333}}}}
+    .sim-controls{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}}.sim-controls label{{margin:0;display:flex;flex-direction:column;gap:6px}}.sim-actions{{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}}.sim-plot{{display:block;width:100%;height:auto;background:#091722;border-radius:8px}}.sim-warning{{color:#ffce73;border-left:3px solid #ffce73;padding:8px 12px}}.sim-legend{{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-weight:600}}
     </style>
     <main><h1>{escape(title)}</h1>{body}<footer>NucleoLab · {escape(__version__)}</footer></main></html>"""
 
@@ -136,7 +139,10 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                         a=c.aggregate(study);body+=f'<section><h2>{escape(study)}</h2>'+_table(["Paires","ICC(A,1)","Kappa linéaire"],[(a["n_pairs"],a["icc_a1"],a["linear_weighted_kappa"])])+'<small>Estimations descriptives, sans IC.</small></section>'
                 else:
                     access=RegisterAccess(account_database,accounts,token);notebook=NotebookAccess(account_database,accounts,token)
-                    try:body+=render_student(self.path,access,notebook)
+                    try:
+                        match=re.fullmatch(r"/student/sim/(TP[0-9]{2})",self.path)
+                        if match:body+=web_simulation.page(match[1],csrf)
+                        else:body+=render_student(self.path,access,notebook)
                     except LookupError:self.send_error(404);return
                     except PermissionError:self.send_error(403);return
                 self.send_page("NucleoLab · Portail local",body)
@@ -179,6 +185,26 @@ def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",ce
                             self.password_error(csrf,reason+". Réessayez.");return
                         raise
                     sessions.drop(self.sid());self.redirect(clear=True);return
+                if self.path.startswith("/student/sim/"):
+                    if realm!="regular" or r["role"]!="STUDENT" or r["must_change"]:
+                        self.send_error(403);return
+                    match=re.fullmatch(r"/student/sim/(TP[0-9]{2})",self.path)
+                    if not match:self.send_error(404);return
+                    pid=match[1]
+                    try:web_simulation.profile_for(pid)
+                    except LookupError:self.send_error(404);return
+                    action=f.pop("action","")
+                    try:
+                        if action not in ("run","csv"):raise ValueError("Action inconnue")
+                        result=web_simulation.run(pid,f)
+                    except ValueError as exc:
+                        self.send_page("NucleoLab · Simulation",self.logout_form(csrf)+web_simulation.page(pid,csrf,error=str(exc)),400);return
+                    if action=="csv":
+                        raw=web_simulation.export_csv(pid,result)
+                        self.send_response(200);self.send_header("Content-Type","text/csv; charset=utf-8")
+                        self.send_header("Content-Disposition",f'attachment; filename="NucleoLab-{pid}-simulation.csv"')
+                        self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
+                    self.send_page("NucleoLab · Simulation",self.logout_form(csrf)+web_simulation.page(pid,csrf,result));return
                 if realm!="reviewer" or r["must_change"]:self.send_error(403);return
                 if self.path=="/score" and set(f)=={"case"}|{"s"+x[0] for x in CRITERIA}:
                     reviews.submit(token,int(f["case"]),{x[0]:int(f["s"+x[0]]) for x in CRITERIA})

@@ -3,6 +3,8 @@ from http.client import HTTPConnection
 from threading import Thread
 from urllib.parse import urlencode
 from html.parser import HTMLParser
+import re
+from stm32_hil.web_simulation import defaults
 from stm32_hil.auth import AuthStore
 from stm32_hil.pedagogy import Register, PROFILES
 from stm32_hil.notebook import NotebookStore
@@ -59,7 +61,7 @@ def test_student_read_only_portal(tmp_path):
         student=login("student1","student-password")
         teacher=login("teacher","teacher-password")
         status,headers,home=req(cookie=student)
-        assert status==200 and "0.47.0" in home and "Student &lt;script&gt;" in home
+        assert status==200 and "0.48.0" in home and "Student &lt;script&gt;" in home
         assert "Other group secret" not in home and "Other student" not in home
         assert f"/student/session/{private}" in Links(home).paths and f"/student/session/{empty}" in Links(home).paths
         assert "Cache-Control" in headers and "default-src 'none'" in headers["Content-Security-Policy"]
@@ -70,6 +72,21 @@ def test_student_read_only_portal(tmp_path):
             code,_,body=req(f"/student/tp/{p}",student)
             assert code==200 and "Travail à remettre" in body and "Résultat attendu" in body
         assert req("/student/tp/TP99",student)[0]==404
+        assert req("/student/sim/TP06")[0]==403
+        assert req("/student/sim/TP06",teacher)[0]==403
+        assert req("/student/sim/TP99",student)[0]==404
+        code,_,form=req("/student/sim/TP06",student)
+        assert code==200 and "Exécuter la simulation" in form
+        csrf=re.search('name="csrf" value="([^"]+)"',form)[1]
+        fields={**defaults("TP06"),"csrf":csrf,"action":"run"}
+        assert req("/student/sim/TP06",student,{**fields,"csrf":"bad"})[0]==403
+        code,_,model=req("/student/sim/TP06",student,fields)
+        assert code==200 and "Oscilloscope virtuel" in model and "Analyseur logique" in model
+        code,_,error=req("/student/sim/TP06",student,{**fields,"value":"99"})
+        assert code==400 and "hors plage" in error
+        code,heads,capture=req("/student/sim/TP06",student,{**fields,"action":"csv"})
+        assert code==200 and heads["Content-Type"].startswith("text/csv") and "SYNTHETIC,0.48.0,TP06" in capture
+        assert req("/student/sim/TP06",teacher,fields)[0]==403
         assert req(f"/student/session/{other}",student)[0]==404
         assert req("/student/session/9999999999999999999",student)[0]==404
         assert req("/student/sessions",teacher)[0]==403
@@ -87,5 +104,9 @@ def test_student_read_only_portal(tmp_path):
         assert req("/student/catalog",student)[0]==403
         temp=login("student1","new-temporary-password")
         assert req("/student/catalog",temp)[0]==403
+        assert req("/student/sim/TP06",temp)[0]==403
+        form=req(cookie=temp)[2]
+        temp_cs=re.search('name="csrf" value="([^"]+)"',form)[1]
+        assert req("/student/sim/TP06",temp,{**fields,"csrf":temp_cs})[0]==403
         assert "Changer le mot de passe temporaire" in req(cookie=temp)[2]
     finally:server.shutdown();server.server_close();thread.join(5)

@@ -1,4 +1,4 @@
-"""Read-only student views, using the shared catalogue and role-scoped services."""
+"""Student views, using the shared catalogue and role-scoped services."""
 from html import escape
 import re
 from .lab_sheets import sheet
@@ -33,6 +33,7 @@ def cards(sessions, notebooks):
         f'<article class="student-card"><span class="student-tag">{e(s["profile"])}</span>'
         f'<h3>{e(s["label"])}</h3><p>{e(state(by_session.get(s["id"])))}</p>'
         +link(f'/student/session/{s["id"]}',"Ouvrir la séance","student-action")
+        +' '+link(f'/student/sim/{s["profile"]}',"Simuler","student-action")
         +'</article>' for s in sessions)+'</div>'
 
 def fiche(profile):
@@ -41,7 +42,8 @@ def fiche(profile):
               ("2. Expérimentation",f["experiment"]),("3. Analyse",f["analysis"]),
               ("Résultat attendu",f["expected"]),("Travail à remettre",f["deliverable"]))
     return ('<section class="student-sheet"><h2>'+e(f["title"])+'</h2>'
-            '<p class="student-muted">Fiche pédagogique · Les essais se réalisent dans Desktop à cette version.</p>'
+            '<p class="student-muted">Fiche pédagogique · Simulation Web ou Desktop ; matériel exclusivement Desktop.</p>'
+            +link(f"/student/sim/{profile}","Expérimenter en simulation","student-action")
             +''.join(f'<h3>{e(title)}</h3><p>{e(value)}</p>' for title,value in sections)
             +f'<h3>Paramètre et voies de référence</h3><p>Plage du modèle : {e(p.limits[0])} à {e(p.limits[1])} {e(p.unit)}. '
             f'Valeur initiale : {e(p.default)} {e(p.unit)}. Voies : {e(f["channels"])}.</p>'
@@ -64,7 +66,7 @@ def render(path, access, notebooks):
     rows=notebooks.list()
     prefix=(f'<div class="student-intro"><div><p class="student-muted">Espace étudiant · {e(identity["group_name"])}'
             f' · {e(identity["promotion"])}</p><h2>{e(identity["name"])}</h2></div>'
-            '<span class="student-tag">Consultation Web</span></div>'+nav(path))
+            '<span class="student-tag">Simulation et consultation</span></div>'+nav(path))
     if path=="/":
         drafts=sum(n["state"]=="DRAFT" for n in rows)
         submitted=sum(n["state"]!="DRAFT" for n in rows)
@@ -84,7 +86,7 @@ def render(path, access, notebooks):
         return (prefix+'<section><h2>Catalogue des 16 TP</h2><p>Fiches de référence consultables indépendamment des séances affectées.</p>'
                 '<div class="student-grid">'+''.join(
                     f'<article class="student-card"><span class="student-tag">{p}</span><h3>{e(catalog[p].title)}</h3>'
-                    f'<p>{e(catalog[p].objective)}</p>'+link(f'/student/tp/{p}',"Lire la fiche","student-action")+'</article>'
+                    f'<p>{e(catalog[p].objective)}</p>'+link(f'/student/tp/{p}',"Lire la fiche","student-action")+' '+link(f'/student/sim/{p}',"Simuler","student-action")+'</article>'
                     for p in PROFILES)+'</div></section>')
     if path=="/student/notebooks":
         return prefix+notebooks_view(rows)

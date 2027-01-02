@@ -49,11 +49,16 @@ def test_browser_student_first_login(tmp_path):
                 playwright.expect(page.get_by_role("link", name="Lire la fiche")).to_have_count(16)
                 page.get_by_role("link", name="Lire la fiche").first.click()
                 playwright.expect(page.get_by_role("heading", name="Travail à remettre")).to_be_visible()
+                page.get_by_role("link", name="Expérimenter en simulation").click()
+                page.get_by_role("button", name="Exécuter la simulation").click()
+                playwright.expect(page.get_by_role("heading", name="Oscilloscope virtuel")).to_be_visible()
+                playwright.expect(page.get_by_role("heading", name="Mesures calculées sur les échantillons")).to_be_visible()
+                page.get_by_role("link", name="Tableau de bord").click()
                 page.get_by_role("link", name="Mes carnets").click()
                 playwright.expect(page.get_by_text("Aucun carnet enregistré.", exact=False)).to_be_visible()
                 page.get_by_role("button", name="Déconnexion").click()
                 playwright.expect(page.get_by_role("button", name="Connexion")).to_be_visible()
-                assert origins == [origin]*4
+                assert origins == [origin]*5
             finally:
                 browser.close()
     finally:
