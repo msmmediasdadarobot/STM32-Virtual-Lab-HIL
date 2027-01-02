@@ -28,6 +28,8 @@ class ResearchDialog(QtWidgets.QDialog):
         self.rubric_button.clicked.connect(self.show_rubric)
         self.studies_button=QtWidgets.QPushButton("Protocoles prospectifs");row.addWidget(self.studies_button)
         self.studies_button.clicked.connect(self.open_studies)
+        self.review_button=QtWidgets.QPushButton("Double correction");row.addWidget(self.review_button)
+        self.review_button.clicked.connect(self.open_review)
         self.refresh()
         self.session_timer=QtCore.QTimer(self);self.session_timer.timeout.connect(self.authorized);self.session_timer.start(1500)
         self.finished.connect(self.session_timer.stop)
@@ -53,6 +55,10 @@ class ResearchDialog(QtWidgets.QDialog):
         if self.authorized():
             from .research_studies_ui import StudiesDialog
             StudiesDialog(self.access.auth,self.access.token,self.access.path,self).exec()
+    def open_review(self):
+        if self.authorized():
+            from .scientific_review_ui import ScientificReviewDialog
+            ScientificReviewDialog(self.access.auth,self.access.token,self.access.path,self).exec()
     def import_source(self,fn,ext):
         try:
             if not self.authorized():return

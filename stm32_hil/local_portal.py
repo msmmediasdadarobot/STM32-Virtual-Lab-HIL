@@ -1,0 +1,181 @@
+"""Authenticated local Web portal. Shared SQLite services, no serial/firmware API."""
+from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
+from http.cookies import SimpleCookie,CookieError
+from urllib.parse import parse_qs
+from html import escape
+import argparse
+from pathlib import Path
+import secrets,threading,time,ssl,ipaddress,sqlite3,json
+from .auth import AuthStore
+from .scientific_review import ScientificReview,CRITERIA
+from .access import NotebookAccess,RegisterAccess
+
+COOKIE="nucleolab_portal"
+MAX_BODY=16384
+
+def _html(title,body):
+    return f"""<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(title)}</title><style>
+    *{{box-sizing:border-box}}body{{font:16px system-ui;color:#e2edf3;background:#10202c;margin:0}}main{{max-width:1000px;margin:auto;padding:24px}}header{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}}section{{background:#1b3342;padding:20px;border:1px solid #375367;border-radius:12px;margin:16px 0}}h1{{font-size:26px}}h2{{font-size:20px}}label{{display:block;margin:12px 0}}input,select,button{{color:inherit;font:inherit;border-radius:6px;border:1px solid #7790a1;background:#132937;padding:9px;max-width:100%}}button{{background:#126c6a;cursor:pointer}}table{{width:100%;border-collapse:collapse}}td,th{{padding:9px;text-align:left;border-bottom:1px solid #496171}}small{{overflow-wrap:anywhere;color:#c1d4de}}p{{line-height:1.5}}fieldset{{border:1px solid #627d90;margin:15px 0}}.error{{color:#ffd29a}}a{{color:#76e3de}}</style>
+    <main><h1>{escape(title)}</h1>{body}</main></html>"""
+
+def _hidden(name,value):return f'<input type="hidden" name="{escape(name)}" value="{escape(str(value))}">'
+def _table(head,rows):
+    return '<table><thead><tr>'+''.join(f'<th>{escape(str(x))}</th>' for x in head)+'</tr></thead><tbody>'+''.join('<tr>'+''.join(f'<td>{escape(str(x if x is not None else "—"))}</td>' for x in row)+'</tr>' for row in rows)+'</tbody></table>'
+
+class Sessions:
+    def __init__(self,accounts,reviewers):
+        self.accounts,self.reviewers=accounts,reviewers;self.sessions={};self.lock=threading.RLock()
+    def new(self,realm,login,pw):
+        store=self.reviewers if realm=="reviewer" else self.accounts
+        token=store.login(login,pw)
+        sid=secrets.token_urlsafe(32);data=(realm,token,secrets.token_urlsafe(32),time.monotonic()+3600)
+        with self.lock:
+            for key,x in list(self.sessions.items()):
+                if x[3]<time.monotonic():self.drop(key)
+            if len(self.sessions)>=128:
+                store.logout(token);raise ValueError("Capacité de sessions atteinte")
+            self.sessions[sid]=data
+        return sid
+    def drop(self,sid):
+        with self.lock:data=self.sessions.pop(sid,None)
+        if data:(self.reviewers if data[0]=="reviewer" else self.accounts).logout(data[1])
+    def get(self,sid):
+        with self.lock:data=self.sessions.get(sid)
+        if not data or data[3]<time.monotonic():self.drop(sid);raise ValueError("Session requise")
+        realm,token,csrf,_=data
+        store=self.reviewers if realm=="reviewer" else self.accounts
+        try:r=store.identity(token,allow_change=True)
+        except ValueError:self.drop(sid);raise
+        return realm,token,csrf,r
+
+def create_server(database,account_database=None,port=8766,*,bind="127.0.0.1",cert=None,key=None):
+    """Default loopback; LAN requires explicit private IPv4 and TLS."""
+    addr=ipaddress.IPv4Address(bind)
+    private=any(addr in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
+    if not addr.is_loopback and (not private or not cert or not key):
+        raise ValueError("Réseau local : adresse IPv4 privée explicite et certificat/clé TLS requis")
+    if bool(cert)!=bool(key):raise ValueError("Certificat et clé TLS requis ensemble")
+    tls=bool(cert)
+    account_database=Path(account_database) if account_database else Path(database).with_name(Path(database).stem+"-pedagogy.sqlite3")
+    accounts=AuthStore(account_database);reviews=ScientificReview(database);sessions=Sessions(accounts,reviews)
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def setup(self):
+            super().setup();self.connection.settimeout(10)
+        def end_headers(self):
+            self.send_header("Cache-Control","no-store");self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            super().end_headers()
+        def valid_host(self):
+            return self.headers.get("Host")==f"{bind}:{self.server.server_port}"
+        def sid(self):
+            try:
+                c=SimpleCookie();c.load(self.headers.get("Cookie",""));return c[COOKIE].value if COOKIE in c else ""
+            except CookieError:return ""
+        def send_page(self,title,body,status=200):
+            raw=_html(title,body).encode();self.send_response(status);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+        def redirect(self,cookie=None,clear=False):
+            self.send_response(303);self.send_header("Location","/")
+            if cookie is not None or clear:
+                value="" if clear else cookie
+                self.send_header("Set-Cookie",f"{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict"+("; Secure" if tls else "")+("; Max-Age=0" if clear else ""))
+            self.end_headers()
+        def login_page(self,error=""):
+            self.send_page("NucleoLab · Portail local",f'<section><p class="error">{escape(error)}</p><form method="post" action="/login"><label>Type de compte <select name="realm"><option value="regular">Enseignant / Étudiant</option><option value="reviewer">Correcteur scientifique</option></select></label><label>Identifiant <input name="login" required maxlength="64" autocomplete="username"></label><label>Mot de passe <input name="password" type="password" required maxlength="256" autocomplete="current-password"></label><button>Connexion</button></form></section>')
+        def logout_form(self,csrf):
+            return '<form method="post" action="/logout">'+_hidden("csrf",csrf)+'<button>Déconnexion</button></form>'
+        def do_GET(self):
+            if not self.valid_host():self.send_error(403);return
+            if self.path!="/":self.send_error(404);return
+            try:realm,token,csrf,r=sessions.get(self.sid())
+            except ValueError:self.login_page();return
+            body=self.logout_form(csrf)
+            try:
+                if r["must_change"]:
+                    body+='<section><h2>Changer le mot de passe temporaire</h2><form method="post" action="/password">'+_hidden("csrf",csrf)+'<label>Actuel <input type="password" name="old" required maxlength="256"></label><label>Nouveau (12 caractères min.) <input type="password" name="new" minlength="12" maxlength="256" required></label><button>Changer puis se reconnecter</button></form></section>'
+                elif realm=="reviewer":
+                    body+='<section><h2>Mes dossiers anonymisés</h2><p>Les fichiers de production anonymisés sont remis séparément par le coordinateur. Vérifier leur empreinte avant cotation. Les notes initiales sont verrouillées.</p></section>'
+                    for a in reviews.assignments(token):
+                        body+=f'<section><h2>{escape(a["code"])}</h2><small>SHA-256 : {escape(a["evidence_sha256"])}</small>'
+                        if a["action"]=="score":
+                            body+='<form method="post" action="/score">'+_hidden("csrf",csrf)+_hidden("case",a["id"])
+                            for k,dim,label,m in CRITERIA:body+=f'<label>{escape(dim)} — {escape(label)} /{m} <input type="number" min="0" max="{m}" step="1" name="s{k}" required></label>'
+                            body+='<button>Valider et verrouiller</button></form>'
+                        elif a["action"]=="consensus":
+                            body+='<p>Note initiale : '+str(a["own_score"])+'/100. Une concertation anonymisée entre les deux correcteurs est requise.</p><form method="post" action="/consensus">'+_hidden("csrf",csrf)+_hidden("case",a["id"])+'<label>Note de consensus /100 <input name="total" type="number" min="0" max="100" required></label><button>Verrouiller mon accord</button></form>'
+                        else:body+=f'<p>Correction verrouillée : {a["own_score"]}/100</p>'
+                        body+='</section>'
+                elif r["role"]=="TEACHER":
+                    c=reviews.coordinator(accounts,token);rows=c.cases()
+                    body+='<section><h2>Coordination scientifique</h2><p>Créer et attribuer les dossiers dans Desktop. Consultation commune du registre.</p>'+_table(["Étude","Dossier","État","Final /100"],[(x["study"],x["code"],x["state"],x["final"]) for x in rows])+'</section>'
+                    for study in sorted({x["study"] for x in rows}):
+                        a=c.aggregate(study);body+=f'<section><h2>{escape(study)}</h2>'+_table(["Paires","ICC(A,1)","Kappa linéaire"],[(a["n_pairs"],a["icc_a1"],a["linear_weighted_kappa"])])+'<small>Estimations descriptives, sans IC.</small></section>'
+                else:
+                    access=RegisterAccess(account_database,accounts,token);notebook=NotebookAccess(account_database,accounts,token)
+                    body+='<section><h2>Mes séances</h2>'+_table(["Séance","TP"],[(x["label"],x["profile"]) for x in access.sessions()])+'</section>'
+                    summary=notebook.summary();body+='<section><h2>Mes carnets</h2>'+_table(["Brouillons","Remis","Corrigés"],[(summary["drafts"],summary["submitted"],summary["graded"])])+'</section>'
+                self.send_page("NucleoLab · Portail local",body)
+            except (ValueError,sqlite3.Error):self.send_error(403)
+        def do_POST(self):
+            expected=f'{"https" if tls else "http"}://{bind}:{self.server.server_port}'
+            if not self.valid_host() or self.headers.get("Origin")!=expected:self.send_error(403);return
+            try:
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=MAX_BODY or self.headers.get("Content-Type","").split(";")[0]!="application/x-www-form-urlencoded":raise ValueError()
+                fields=parse_qs(self.rfile.read(n).decode("utf-8"),strict_parsing=True,max_num_fields=32,keep_blank_values=True)
+                if any(len(x)!=1 for x in fields.values()):raise ValueError()
+                f={k:v[0] for k,v in fields.items()}
+            except (ValueError,UnicodeError,OSError):self.send_error(400);return
+            try:
+                if self.path=="/login":
+                    if set(f)!={"realm","login","password"} or f["realm"] not in ("regular","reviewer"):raise ValueError()
+                    sid=sessions.new(f["realm"],f["login"],f["password"]);sessions.drop(self.sid());self.redirect(sid);return
+                realm,token,csrf,r=sessions.get(self.sid())
+                candidate=f.pop("csrf","")
+                if not candidate.isascii() or not secrets.compare_digest(candidate,csrf):self.send_error(403);return
+                if self.path=="/logout" and not f:sessions.drop(self.sid());self.redirect(clear=True);return
+                if self.path=="/password" and set(f)=={"old","new"}:
+                    (reviews if realm=="reviewer" else accounts).change_password(token,f["old"],f["new"]);sessions.drop(self.sid());self.redirect(clear=True);return
+                if realm!="reviewer" or r["must_change"]:self.send_error(403);return
+                if self.path=="/score" and set(f)=={"case"}|{"s"+x[0] for x in CRITERIA}:
+                    reviews.submit(token,int(f["case"]),{x[0]:int(f["s"+x[0]]) for x in CRITERIA})
+                elif self.path=="/consensus" and set(f)=={"case","total"}:
+                    reviews.consensus(token,int(f["case"]),int(f["total"]))
+                else:self.send_error(404);return
+                self.redirect()
+            except (ValueError,sqlite3.Error,KeyError,OverflowError):
+                self.send_error(403,"Operation non autorisee ou invalide")
+    class BoundedServer(ThreadingHTTPServer):
+        request_queue_size=16
+        tls_context=None
+        slots=threading.BoundedSemaphore(16)
+        def process_request(self,request,client_address):
+            if not self.slots.acquire(blocking=False):self.shutdown_request(request);return
+            try:super().process_request(request,client_address)
+            except BaseException:self.slots.release();raise
+        def process_request_thread(self,request,client_address):
+            try:
+                if self.tls_context is not None:
+                    request.settimeout(10)
+                    try:request=self.tls_context.wrap_socket(request,server_side=True)
+                    except (OSError,ssl.SSLError):self.shutdown_request(request);return
+                super().process_request_thread(request,client_address)
+            finally:self.slots.release()
+    server=BoundedServer((bind,port),Handler)
+    if tls:
+        try:
+            ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2;ctx.load_cert_chain(cert,key)
+            server.tls_context=ctx
+        except Exception:server.server_close();raise
+    return server
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--database",type=Path,default=Path.home()/".stm32_hil"/"sessions.sqlite3")
+    p.add_argument("--port",type=int,default=8766);p.add_argument("--bind",default="127.0.0.1");p.add_argument("--cert");p.add_argument("--key")
+    a=p.parse_args()
+    with create_server(a.database,port=a.port,bind=a.bind,cert=a.cert,key=a.key) as server:
+        print(f'{"https" if a.cert else "http"}://{a.bind}:{server.server_port}',flush=True)
+        server.serve_forever()
+if __name__=="__main__":main()

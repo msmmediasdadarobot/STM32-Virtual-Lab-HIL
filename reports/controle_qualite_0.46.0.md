@@ -1,0 +1,18 @@
+# Rapport de contrôle qualité — 0.46.0
+Date : 2 janvier 2027. Base Git : de96e1fb755dbda4fd0b44f192449cebc01f3144.
+
+## Vérifications réalisées
+- Suite complète Linux/Python 3.12/Qt offscreen : 449 tests et 93 sous-tests réussis, aucun échec ; avertissement de dépréciation anyio. Compilation Python réussie.
+- Grille version 1 : 17 cotations entières, total /100 et niveau diagnostic calculés. Tests pour moyenne, consensus, troisième correcteur, désaccord de consensus, divergence de niveau à total identique, refus des doubles écritures concurrentes et des modifications SQL des notes verrouillées. Événements append-only applicatifs ; données historiques/notes officielles non réécrites.
+- Le désaccord persistant des deux confirmations de consensus déclenche la troisième correction avec médiane des notes initiales. Cette règle additionnelle doit être préspécifiée dans le protocole avant collecte.
+- Comptes correcteurs séparés des comptes étudiants/enseignants, Scrypt, mot de passe temporaire à changer, verrouillage après échecs, désactivation/réinitialisation et révocation de session. Attribution à trois identités distinctes ; C ne voit pas avant arbitrage. Les productions doivent être anonymisées et distribuées séparément par le responsable ; empreinte seulement dans le registre. Tests synthétiques uniquement.
+- Portail partagé : sessions indépendantes, cookies HttpOnly/SameSite, origine et jeton CSRF, refus Host inattendu, limite de corps et de sessions, refus de LAN sans certificat et clé. Connexion HTTPS loopback validée avec certificat éphémère de test et cookie Secure ; aucune clé de test dans le dépôt. Les étudiants ne voient que leurs séances/carnets ; correcteurs uniquement les dossiers attribués ; enseignant consulte le registre. Accès série absent du portail.
+- Interface Qt de coordination rendue hors écran et inspectée ; ajustement des colonnes et libellés français ; test ciblé de l'interface.
+- Le firmware HIL 0.31.0, les profils et 16 TP ainsi que les protections matérielles existantes sont inchangés. Aucun essai physique n'a été recommencé.
+- Le cahier des charges et son rapport contractuel demeurent dans le dépôt ; les fichiers binaires n'ont pas été modifiés. Aucune donnée individuelle historique ni identifiant réel ajouté.
+
+## Limites et prochaines étapes
+- Recette native macOS/Windows et réseau réel multi-postes à effectuer ; certificat de confiance institutionnel, accès pare-feu, tests de charge et sécurité réseau restent requis. Le serveur stdlib est un pilote local, pas un serveur public de production. Aucun contrôle matériel Web. Éviter plusieurs propriétaires concurrents de ports lors de l'extension instrumentale.
+- Les comptes correcteurs sont dédiés à la recherche ; administrateur général et chercheur avancé distincts non implémentés. La gestion pédagogique Web est consultative, l'édition et le laboratoire restent Desktop. Import prospectif générique, sélection aléatoire automatisée des dossiers, nouvelles ANCOVA et IC de fiabilité prospectifs restent à développer.
+- Le verrouillage applicatif/SQLite ne protège pas contre un propriétaire du système d'exploitation capable de modifier le schéma ou de copier la base ; séparation physique des données, sauvegardes, droits système, règles institutionnelles de rétention et audit externe demeurent nécessaires. La correction en aveugle dépend de l'anonymisation effectivement réalisée, et la référence d'autorisation n'est pas une certification de consentement.
+- Conserver les résultats antérieurs et l'attestation du responsable, sans les attribuer rétrospectivement à la version courante. Réaliser seulement les essais matériels complémentaires des fonctionnalités futures.

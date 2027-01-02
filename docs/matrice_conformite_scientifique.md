@@ -7,11 +7,11 @@
 | Metrologie | 34 couples référence/HIL historiques déclarés ; recalcul indépendant max 0,48 % ; aucune revendication d'étalonnage ou d'incertitude combinée | P1 : relier preuves, instruments, versions et conditions |
 | Qualification actuelle | 0.45.1 : préflight lecture seule et revue TP02 protégée ; résultats réels de la nouvelle configuration non encore reçus | P1 immédiate |
 | Transport PRO / commandes | Articles définissent COBS/CRC, bail et STOP ; diagnostic actuel ne prouve pas la conformité PRO entière | P1 : tests de contrat et sûreté |
-| Grille /100 | 5 dimensions, 17 sous-critères intégrés au noyau ; règles d'arbitrage disponibles | P2 : workflow de notation verrouillé avec correcteurs distincts |
+| Grille /100 | 5 dimensions, 17 sous-critères intégrés au noyau ; règles et workflow A/B/C verrouillés disponibles 0.46.0 | P2 : validation en usage et import générique |
 | Étude comparative | 60 dossiers déclarés réels et vérifiés par l’auteur le 02/01/2027 ; mention contradictoire générés/fictifs dans une version antérieure ; calculs reproductibles, piste de provenance conservée | P0 : documenter l’attestation, résoudre la contradiction et vérifier les autorisations avant publication |
 | Recherche Desktop | Import des formats historiques, registre SQLite agrégé, exports locaux et grille ; recette Qt Linux automatisée réussie ; recette native macOS/Windows à effectuer | P1 |
-| Protocoles prospectifs | 0.45.0 : registre local enseignant, protocole figé, référence d’autorisation, horodatage et acteur ; aucune donnée individuelle | P2 : comptes évaluateurs distincts, import générique, journal d’arbitrage |
-| Web local | Consultation agrégée loopback en lecture seule, identifiants stables, session locale et refus des agrégats non conformes, sans accès matériel ; pas encore de réseau multi-utilisateur | P2 : API partagée, comptes et audit |
+| Protocoles prospectifs | 0.45.0 : registre local ; 0.46.0 : comptes évaluateurs, journal, cotations et arbitrage ; productions anonymisées remises séparément | P2 : import générique, rétention et autorisations |
+| Web local | Portail 0.46.0 à sessions enseignant/étudiant/correcteur, registre partagé, TLS LAN explicite ; aucun accès matériel | P2 : recette LAN et charge, rôles chercheur/admin, fonctions Web supplémentaires |
 | Reproductibilité | Deux répertoires distincts, procédures, tableaux et figure SVG agrégée reproductibles à partir de sources locales | P1 : artefact PRO d'origine, données autorisées et limites |
 | Publication | Aucune donnée individuelle dans Git ; versions historiques inconnues, aucune attribution rétroactive | P0 permanent |
 

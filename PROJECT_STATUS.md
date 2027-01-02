@@ -1,4 +1,4 @@
-# État de développement — application PC 0.45.1
+# État de développement — application PC 0.46.0
 
 | Sous-ensemble | État |
 |---|---|
@@ -53,8 +53,9 @@
 | L3 — gestion collective et suivi pédagogique | v0.39.0 PC : import CSV/XLSX, archivage, filtres, 16 fiches, relevé descriptif par TP ; import de deux étudiants et affichage du suivi et de la fiche TP01 confirmés sur macOS. |
 | L3 — carnet de TP local | v0.42.0 PC : brouillons, parcours guidé, accès à la simulation, remise verrouillée, onglet Rapports remis, correction manuelle historisée, captures de simulation et pièces images, PDF illustré, suivi indépendant du HIL ; recette graphique 0.42 à effectuer. |
 | L4 — recherche scientifique | 0.44 : recette logicielle automatisée Linux/Qt, imports et calculs reproduits, validation stricte des agrégats, droits Desktop, export sans écrasement et Web loopback en lecture seule ; recette native macOS/Windows à effectuer. |
-| L4 — recherche prospective | 0.45.0 : registre local des protocoles immuables et références d’autorisation, rapprochement des deux sources pédagogiques, figure vectorielle agrégée ; workflow multi-correcteurs et import générique à venir. |
+| L4 — recherche prospective | 0.45.0 : registre local des protocoles immuables et références d’autorisation, rapprochement des deux sources pédagogiques, figure vectorielle agrégée ; workflow multi-correcteurs disponible en 0.46.0 ; import générique à venir. |
 | Qualification matérielle actuelle | 0.45.1 : protocole H0–H3, préflight SAFE_IDLE et revue TP02 ; H0 opérateur à effectuer ; sorties générales verrouillées. |
+| L4 — double correction / hybride | 0.46.0 : 3 comptes correcteurs distincts, cotations verrouillées /100, consensus et médiane, audit/agrégats ; portail partagé, rôles et accès LAN TLS explicite (pilote). Pas de commande HIL Web. |
 | L2 et suivants — qualification des liaisons, mode HIL général, distribution | À développer |
 
 Les critères et résultats de contrôle sont dans le rapport indépendant. Les deux documents Word contractuels restent au dépôt.
@@ -68,3 +69,5 @@ Les critères et résultats de contrôle sont dans le rapport indépendant. Les 
 [Contrôle qualité 0.45.0](reports/controle_qualite_0.45.0.md) · [Recette](docs/recette_recherche_045.md).
 
 [Qualification matérielle 0.45.1](docs/qualification_materielle_0451.md) · [Contrôle qualité](reports/controle_qualite_0.45.1.md).
+
+[Recette hybride 0.46.0](docs/recette_hybride_046.md) · [Contrôle qualité](reports/controle_qualite_0.46.0.md).
