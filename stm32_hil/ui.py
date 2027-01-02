@@ -107,6 +107,9 @@ class LabWindow(QtWidgets.QMainWindow):
         header.addWidget(label("STM32 Virtual Lab HIL","brand"))
         header.addWidget(label("NUCLEO-L476RG  •  Atelier expérimental","subtle"))
         line.addLayout(header,1)
+        self.pedagogy_button=QtWidgets.QPushButton("Évaluations")
+        self.pedagogy_button.clicked.connect(self.open_pedagogy)
+        line.addWidget(self.pedagogy_button)
         self.status=label("CONFIGURED","heading"); line.addWidget(self.status)
         self.mode=QtWidgets.QComboBox(); self.mode.addItems(["SIMULATION","RÉEL — diagnostic"]); line.addWidget(self.mode)
         self.arm=QtWidgets.QPushButton("Armer"); self.start=QtWidgets.QPushButton("Démarrer"); self.start.setObjectName("primary")
@@ -794,6 +797,16 @@ class LabWindow(QtWidgets.QMainWindow):
             review=AnalogReview(result,self,source_path=path)
         review.exec();review.deleteLater()
         self.add_log(f"ÉVALUATION HORS LIGNE · {result['profile']} · {result['source']} · {result['status']}")
+
+    def open_pedagogy(self):
+        from .pedagogy_ui import PedagogyDialog
+        import sqlite3
+        try:
+            path=self.db_path.with_name(self.db_path.stem+"-pedagogy.sqlite3")
+            dialog=PedagogyDialog(path,self)
+            dialog.exec();dialog.deleteLater()
+        except (OSError,sqlite3.Error,ValueError) as exc:
+            QtWidgets.QMessageBox.warning(self,"Registre pédagogique",str(exc))
 
     def do_demo_assessment(self):
         if self.is_real():return
