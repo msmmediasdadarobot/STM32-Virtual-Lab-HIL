@@ -27,3 +27,17 @@ def title_label(result):
     title.setWordWrap(True)
     title.setStyleSheet(f"font-size:17px;font-weight:bold;color:{COLORS[result['status']]}")
     return title
+
+def filterable_table(headers, rows):
+    container = QtWidgets.QWidget()
+    layout = QtWidgets.QVBoxLayout(container)
+    layout.setContentsMargins(0, 0, 0, 0)
+    toggle = QtWidgets.QCheckBox("Afficher uniquement les défauts et résultats inconclusifs")
+    layout.addWidget(toggle)
+    widget = table(headers, rows)
+    layout.addWidget(widget, 1)
+    def apply(checked):
+        for i, row in enumerate(rows):
+            widget.setRowHidden(i, checked and row[-1] == "PASS")
+    toggle.toggled.connect(apply)
+    return container

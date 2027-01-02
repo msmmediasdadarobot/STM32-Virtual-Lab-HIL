@@ -16,6 +16,7 @@ from .validation import verify_reference
 from .blackbox import parse_capture, evaluate, MAX_BYTES
 from .pwm_assessment import FORMAT as PWM_FORMAT, assess_bytes
 from .analog_assessment import FORMAT as ANALOG_FORMAT, assess_bytes as assess_analog_bytes
+from .bus_assessment import FORMAT as BUS_FORMAT, assess_bytes as assess_bus_bytes
 from .serial_link import ports, probe
 from .safety import classify
 from .virtual_components import OutputComponent, reading_for, motor_reading
@@ -746,6 +747,9 @@ class LabWindow(QtWidgets.QMainWindow):
                     raw=stream.read(MAX_BYTES+1)
                 if len(raw)>MAX_BYTES:raise ValueError("Fichier trop volumineux")
                 obj=json.loads(raw)
+                if isinstance(obj,dict) and obj.get("format")==BUS_FORMAT:
+                    self.open_assessment_review(assess_bus_bytes(raw), path)
+                    return
                 if isinstance(obj,dict) and obj.get("format")==ANALOG_FORMAT:
                     self.open_assessment_review(assess_analog_bytes(raw), path)
                     return
@@ -771,6 +775,9 @@ class LabWindow(QtWidgets.QMainWindow):
         if result["profile"] in ("TP06","TP14"):
             from .pwm_review import PWMReview
             review=PWMReview(result,self,source_path=path)
+        elif result["profile"] in ("TP10","TP11","TP12"):
+            from .bus_review import BusReview
+            review=BusReview(result,self,source_path=path)
         else:
             from .analog_review import AnalogReview
             review=AnalogReview(result,self,source_path=path)

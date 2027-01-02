@@ -3,9 +3,25 @@ import json
 from . import pwm_assessment as pwm
 from . import analog_assessment as analog
 
-PROFILES = ("TP06", "TP07", "TP08", "TP14")
+from . import bus_assessment as bus
+
+PROFILES = ("TP06", "TP07", "TP08", "TP10", "TP11", "TP12", "TP14")
 
 def make(profile, faulty=False):
+    if profile in bus.PROFILES:
+        reference = {"TP10":{"seed":85}, "TP11":{"temperature_centi":-525},
+                     "TP12":{"address":42,"data":165}}[profile]
+        records = bus.expected_records(profile, reference)
+        if faulty:
+            if profile=="TP10":
+                records[500]["rx"] = bus.uart_frame((reference["seed"]+500)%256 ^ 1)
+            elif profile=="TP11":
+                records[1]["bits"] = "100100001"  # address NACK
+                records = records[:2]+[{"event":"STOP"}]
+            else:
+                records[1]["mosi"] = "000000110010101100000000"  # wrong read address
+        return dict(format=bus.FORMAT,profile=profile,source="SYNTHETIC",reference=reference,
+                    complete=True,lost_records=0,records=records)
     if profile in pwm.RULES:
         rows = []
         for j, ref in enumerate(pwm.RULES[profile]["targets"]):
@@ -33,4 +49,4 @@ def make(profile, faulty=False):
 def evaluate_demo(profile, faulty=False):
     obj = make(profile, faulty)
     raw = json.dumps(obj, sort_keys=True, allow_nan=False).encode()
-    return (pwm if profile in pwm.RULES else analog).assess_bytes(raw)
+    return (bus if profile in bus.PROFILES else pwm if profile in pwm.RULES else analog).assess_bytes(raw)

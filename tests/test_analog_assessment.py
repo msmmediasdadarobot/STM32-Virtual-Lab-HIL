@@ -6,7 +6,7 @@ from stm32_hil.analog_assessment import assess, load, main
 from stm32_hil.assessment_demo import make, evaluate_demo, PROFILES
 
 class Assessment(unittest.TestCase):
-    def test_all_eight_demos(self):
+    def test_all_demos(self):
         for profile in PROFILES:
             for faulty in (False, True):
                 with self.subTest(profile=profile,faulty=faulty):
